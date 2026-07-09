@@ -1,6 +1,11 @@
 // @ts-nocheck
 import type { DesktopExportPdfInput, DesktopExportPdfResult } from '@open-design/sidecar-proto';
 import express from 'express';
+import type { Express } from 'express';
+import { createCxinSession } from './cxin-auth-session.js';
+import { createCxinAuthStore } from './cxin-auth-store.js';
+import { registerCxinAuthRoutes } from './cxin-auth-routes.js';
+import { registerCxinHomeRoutes } from './cxin-home-routes.js';
 import multer from 'multer';
 import JSZip from 'jszip';
 import { execFile, spawn } from 'node:child_process';
@@ -6039,6 +6044,11 @@ export async function startServer({
     critiqueResponseCapBytes: critiqueCfg.parserMaxBlockBytes,
     critiqueRunRegistry,
   };
+  const cxinAuthStore = createCxinAuthStore({ dataDir: RUNTIME_DATA_DIR });
+
+  app.use(createCxinSession());
+  registerCxinAuthRoutes(app, { store: cxinAuthStore });
+  registerCxinHomeRoutes(app, { db, store: cxinAuthStore });
 
   // External services
   registerMcpRoutes(app, {
