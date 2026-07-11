@@ -14,6 +14,10 @@ type SqliteDb = Database.Database;
 
 export type WorkspaceRole = 'owner' | 'member';
 
+export type DeleteWorkspaceResult = 'deleted' | 'not_found' | 'forbidden' | 'not_empty';
+
+export type RenameWorkspaceResult = 'renamed' | 'not_found' | 'forbidden';
+
 export interface CreateWorkspaceInput {
   title: string;
   summary: string;
@@ -48,6 +52,8 @@ export interface WorkbenchWorkspaceStore {
   hasProjectWorkspace(projectId: string): boolean;
   isProjectMember(projectId: string, userId: string): boolean;
   requireWorkspaceRole(workspaceId: string, userId: string, role: WorkspaceRole): boolean;
+  deleteWorkspace(workspaceId: string, userId: string): Promise<DeleteWorkspaceResult>;
+  renameWorkspace(workspaceId: string, userId: string, title: string): Promise<RenameWorkspaceResult>;
 }
 
 interface WorkspaceRow {
@@ -365,6 +371,45 @@ export function createWorkbenchWorkspaceStore(opts: { dataDir: string }): Workbe
       if (role === 'owner') return row.role === 'owner';
       // 'member' role requirement is satisfied by any membership.
       return row.role === 'owner' || row.role === 'member';
+    },
+
+    async deleteWorkspace(workspaceId, userId) {
+      // First check if workspace exists
+      const workspace = db
+        .prepare('SELECT owner_user_id FROM wb_workspaces WHERE id = ?')
+        .get(workspaceId) as { owner_user_id: string } | undefined;
+      if (!workspace) return 'not_found';
+
+      // Only the creator/owner can delete
+      if (workspace.owner_user_id !== userId) return 'forbidden';
+
+      // Check if workspace contains any projects
+      const projectCount = db
+        .prepare('SELECT COUNT(*) AS count FROM wb_workspace_projects WHERE workspace_id = ?')
+        .get(workspaceId) as { count: number };
+      if (projectCount.count > 0) return 'not_empty';
+
+      // Delete workspace members first (foreign key dependency)
+      db.prepare('DELETE FROM wb_workspace_members WHERE workspace_id = ?').run(workspaceId);
+
+      // Delete the workspace itself
+      db.prepare('DELETE FROM wb_workspaces WHERE id = ?').run(workspaceId);
+
+      return 'deleted';
+    },
+
+    async renameWorkspace(workspaceId, userId, title) {
+      const trimmedTitle = title.trim();
+      const workspace = db
+        .prepare('SELECT owner_user_id FROM wb_workspaces WHERE id = ?')
+        .get(workspaceId) as { owner_user_id: string } | undefined;
+      if (!workspace) return 'not_found';
+      if (workspace.owner_user_id !== userId) return 'forbidden';
+
+      db.prepare(
+        `UPDATE wb_workspaces SET title = ?, updated_at = ? WHERE id = ?`,
+      ).run(trimmedTitle, Date.now(), workspaceId);
+      return 'renamed';
     },
   };
 }

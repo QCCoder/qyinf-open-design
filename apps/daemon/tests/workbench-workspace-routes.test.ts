@@ -173,4 +173,110 @@ describe('workbench workspace routes', () => {
     });
     expect(acceptRes.status).toBe(404);
   });
+
+  describe('DELETE /api/workspaces/:workspaceId', () => {
+    it('deletes an empty workspace for the creator', async () => {
+      const cookie = await loginOwner();
+      const created = await createWorkspace(cookie, 'Delete me');
+
+      const deleteRes = await fetch(`${baseUrl}/api/workspaces/${created.workspaceId}`, {
+        method: 'DELETE',
+        headers: { cookie },
+      });
+      expect(deleteRes.status).toBe(204);
+
+      const homeRes = await fetch(`${baseUrl}/api/workspaces`, { headers: { cookie } });
+      expect(homeRes.status).toBe(200);
+      const home = await homeRes.json() as { mine: { id: string }[] };
+      expect(home.mine.some((item) => item.id === created.workspaceId)).toBe(false);
+    });
+
+    it('returns 403 when a non-creator deletes a workspace', async () => {
+      const ownerCookie = await loginOwner();
+      const teammateCookie = await loginTeammate();
+      const created = await createWorkspace(ownerCookie, 'Owner only');
+
+      const deleteRes = await fetch(`${baseUrl}/api/workspaces/${created.workspaceId}`, {
+        method: 'DELETE',
+        headers: { cookie: teammateCookie },
+      });
+      expect(deleteRes.status).toBe(403);
+      const body = await deleteRes.json() as { error: string };
+      expect(body.error).toBe('workspace_delete_forbidden');
+    });
+
+    it('returns 409 when deleting a workspace that contains projects', async () => {
+      const cookie = await loginOwner();
+      const created = await createWorkspace(cookie, 'Not empty');
+      await createWorkspaceProject(cookie, created.workspaceId, 'A project');
+
+      const deleteRes = await fetch(`${baseUrl}/api/workspaces/${created.workspaceId}`, {
+        method: 'DELETE',
+        headers: { cookie },
+      });
+      expect(deleteRes.status).toBe(409);
+      const body = await deleteRes.json() as { error: string };
+      expect(body.error).toBe('workspace_not_empty');
+    });
+
+    it('returns 404 when deleting a non-existent workspace', async () => {
+      const cookie = await loginOwner();
+
+      const deleteRes = await fetch(`${baseUrl}/api/workspaces/non-existent-id`, {
+        method: 'DELETE',
+        headers: { cookie },
+      });
+      expect(deleteRes.status).toBe(404);
+      const body = await deleteRes.json() as { error: string };
+      expect(body.error).toBe('workspace_not_found');
+    });
+  });
+
+  describe('PATCH /api/workspaces/:workspaceId', () => {
+    it('renames a workspace for the creator', async () => {
+      const cookie = await loginOwner();
+      const created = await createWorkspace(cookie, 'Old title');
+
+      const res = await fetch(`${baseUrl}/api/workspaces/${created.workspaceId}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', cookie },
+        body: JSON.stringify({ title: 'New title' }),
+      });
+      expect(res.status).toBe(200);
+
+      const detail = await fetch(`${baseUrl}/api/workspaces/${created.workspaceId}`, {
+        headers: { cookie },
+      });
+      const body = await detail.json() as { workspace: { title: string } };
+      expect(body.workspace.title).toBe('New title');
+    });
+
+    it('returns 403 when a non-creator renames a workspace', async () => {
+      const ownerCookie = await loginOwner();
+      const teammateCookie = await loginTeammate();
+      const created = await createWorkspace(ownerCookie, 'Owner only');
+
+      const res = await fetch(`${baseUrl}/api/workspaces/${created.workspaceId}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', cookie: teammateCookie },
+        body: JSON.stringify({ title: 'Hijacked' }),
+      });
+      expect(res.status).toBe(403);
+      const body = await res.json() as { error: string };
+      expect(body.error).toBe('workspace_rename_forbidden');
+    });
+
+    it('returns 404 when renaming a non-existent workspace', async () => {
+      const cookie = await loginOwner();
+
+      const res = await fetch(`${baseUrl}/api/workspaces/non-existent-id`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json', cookie },
+        body: JSON.stringify({ title: 'X' }),
+      });
+      expect(res.status).toBe(404);
+      const body = await res.json() as { error: string };
+      expect(body.error).toBe('workspace_not_found');
+    });
+  });
 });

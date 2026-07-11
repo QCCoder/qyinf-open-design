@@ -90,3 +90,27 @@ export async function createWorkspaceProject(
   await throwIfFailed(response, 'Could not create project');
   return await readJson<{ workspaceId: string; projectId: string }>(response);
 }
+
+export async function deleteWorkspace(workspaceId: string): Promise<void> {
+  const response = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+
+  if (response.status === 204) return;
+  await throwIfFailed(response, 'Failed to delete workspace');
+}
+
+export async function renameWorkspace(
+  workspaceId: string,
+  title: string,
+): Promise<WorkspaceDetailResponse> {
+  const response = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title }),
+  });
+  await throwIfFailed(response, 'Could not rename workspace');
+  return await readJson<WorkspaceDetailResponse>(response);
+}

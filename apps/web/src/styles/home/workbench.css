@@ -215,12 +215,24 @@
   min-height: 148px;
   position: relative;
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) 32px;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
   gap: 12px;
   padding: 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg-panel);
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+}
+
+.wb-workspace-card:hover {
+  border-color: var(--accent);
+}
+
+.wb-workspace-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .wb-workspace-card__icon {
@@ -260,14 +272,10 @@
 .wb-workspace-card__open {
   width: 32px;
   height: 32px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--bg);
-  color: var(--text);
-  cursor: pointer;
+  color: var(--text-muted);
 }
 
 .wb-home__state,
@@ -465,3 +473,200 @@
   color: var(--text-strong);
   cursor: pointer;
 }
+
+.wb-create-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+}
+
+.wb-create-dialog {
+  width: min(440px, 100%);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-lg);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.wb-create-dialog h2 {
+  margin: 0;
+  font-size: 18px;
+  color: var(--text-strong);
+}
+
+.wb-create-dialog__hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.wb-create-dialog__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.wb-create-dialog__field input {
+  min-height: 40px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0 12px;
+  background: var(--bg);
+  color: var(--text-strong);
+}
+
+.wb-create-dialog__field input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.wb-create-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.wb-workspace-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wb-workspace-card__delete {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.wb-workspace-card__delete:hover {
+  color: var(--danger-text, #d73a1f);
+  border-color: var(--danger, #d73a1f);
+}
+
+.wb-workspace-card__delete-confirm {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.wb-workspace-card__delete-confirm--danger {
+  color: var(--danger-contrast, #fff);
+  background: var(--danger, #d73a1f);
+  border-color: var(--danger, #d73a1f);
+}
+
+.wb-workspace-card__delete-confirm--danger:hover {
+  opacity: 0.85;
+}
+
+/* Three-dots overflow menu on workspace cards */
+.wb-workspace-card__menu-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.wb-workspace-card__more {
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.wb-workspace-card__more:hover,
+.wb-workspace-card__more[aria-expanded='true'] {
+  color: var(--text-strong);
+  border-color: var(--accent);
+}
+
+.wb-workspace-card__menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 140px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  z-index: 50;
+}
+
+.wb-workspace-card__menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  background: transparent;
+  border-radius: var(--radius);
+  color: var(--text-strong);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wb-workspace-card__menu-item:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.wb-workspace-card__menu-item--danger {
+  color: var(--danger-text, #d73a1f);
+}
+
+.wb-workspace-card__rename-input {
+  width: 100%;
+  min-height: 32px;
+  margin: 4px 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 0 10px;
+  background: var(--bg);
+  color: var(--text-strong);
+  font-size: 16px;
+}
+
+.wb-workspace-card__rename-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.wb-workspace-card__action-button {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+
+

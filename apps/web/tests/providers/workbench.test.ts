@@ -10,6 +10,8 @@ import {
   createWorkspaceProject,
   login,
   logout,
+  deleteWorkspace,
+  renameWorkspace,
 } from '../../src/providers/workbench';
 
 afterEach(() => {
@@ -103,5 +105,60 @@ describe('workbench provider', () => {
     mockFetch(Response.json(body));
     await expect(fetchUserCenter()).resolves.toEqual(body);
     expect(fetch).toHaveBeenCalledWith('/api/user-center', { credentials: 'include' });
+  });
+
+  it('deletes a workspace', async () => {
+    mockFetch(new Response(null, { status: 204 }));
+    await expect(deleteWorkspace('workspace-1')).resolves.toBeUndefined();
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/workspaces/workspace-1',
+      expect.objectContaining({ method: 'DELETE', credentials: 'include' }),
+    );
+  });
+
+  it('surfaces delete failures', async () => {
+    mockFetch(
+      new Response(JSON.stringify({ error: 'workspace_not_empty' }), {
+        status: 409,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    await expect(deleteWorkspace('workspace-1')).rejects.toThrow('workspace_not_empty');
+  });
+
+  it('renames a workspace through PATCH /api/workspaces/:id and returns the detail', async () => {
+    const detail = {
+      workspace: {
+        id: 'ws-1',
+        title: 'Renamed space',
+        summary: '',
+        ownerKind: 'mine',
+        teamId: null,
+        role: 'owner',
+        projectCount: 0,
+      },
+      projects: [],
+    };
+    mockFetch(Response.json(detail));
+    await expect(renameWorkspace('ws-1', 'Renamed space')).resolves.toEqual(detail);
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/workspaces/ws-1',
+      expect.objectContaining({
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: 'Renamed space' }),
+      }),
+    );
+  });
+
+  it('surfaces rename failures', async () => {
+    mockFetch(
+      new Response(JSON.stringify({ error: 'workspace_rename_forbidden' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    await expect(renameWorkspace('ws-1', 'Renamed space')).rejects.toThrow('workspace_rename_forbidden');
   });
 });

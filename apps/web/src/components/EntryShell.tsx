@@ -31,6 +31,7 @@ import type {
   UserCenterResponse,
   WorkspaceDetailResponse,
   WorkspaceHomeResponse,
+  WorkspaceProjectCard as WorkspaceProjectCardType,
 } from '@open-design/contracts';
 import type { OpenDesignHostProjectImportSuccess } from '@open-design/host';
 import type { DesignSystemGenerateSnapshot } from './DesignSystemFlow';
@@ -148,10 +149,12 @@ import {
 import {
   createWorkspaceProject,
   createWorkspace,
+  deleteWorkspace,
   fetchWorkspaceDetail,
   fetchUserCenter,
   fetchWorkspaceHome,
   logout,
+  renameWorkspace,
 } from '../providers/workbench';
 
 // Persist the entry nav-rail open/collapsed state so it survives both a
@@ -580,9 +583,9 @@ export function EntryShell({
     void reloadWorkspaceHome();
   }, [sessionUser?.id]);
 
-  async function handleCreateWorkspace() {
+  async function handleCreateWorkspace(title: string) {
     try {
-      const result = await createWorkspace({ title: 'Untitled workspace' });
+      const result = await createWorkspace({ title });
       await reloadWorkspaceHome();
       await handleOpenWorkspace(result.workspaceId);
     } catch (error) {
@@ -612,6 +615,60 @@ export function EntryShell({
     setWorkspaceDetailError(null);
   }
 
+  async function handleDeleteWorkspace(workspaceId: string) {
+    setWorkspaceHomeError(null);
+    try {
+      await deleteWorkspace(workspaceId);
+      if (activeWorkspace?.workspace.id === workspaceId) {
+        setActiveWorkspace(null);
+        setWorkspaceDetailError(null);
+      }
+      await reloadWorkspaceHome();
+    } catch (error) {
+      const code = error instanceof Error ? error.message : '';
+      if (code.includes('workspace_not_empty')) {
+        setWorkspaceHomeError('Workspace still contains projects. Remove projects first.');
+      } else if (code.includes('workspace_delete_forbidden')) {
+        setWorkspaceHomeError('Only the workspace owner can delete this workspace.');
+      } else {
+        setWorkspaceHomeError(code || 'Could not delete workspace');
+      }
+    }
+  }
+
+  async function handleRenameWorkspace(workspaceId: string, title: string) {
+    setWorkspaceHomeError(null);
+    try {
+      const detail = await renameWorkspace(workspaceId, title);
+      const nextTitle = detail.workspace.title;
+      setWorkspaceHome((cur) =>
+        cur
+          ? {
+              mine: cur.mine.map((w) =>
+                w.id === workspaceId ? { ...w, title: nextTitle } : w,
+              ),
+              teams: cur.teams.map((team) => ({
+                ...team,
+                workspaces: team.workspaces.map((w) =>
+                  w.id === workspaceId ? { ...w, title: nextTitle } : w,
+                ),
+              })),
+            }
+          : cur,
+      );
+      setActiveWorkspace((cur) =>
+        cur && cur.workspace.id === workspaceId
+          ? { ...cur, workspace: { ...cur.workspace, title: nextTitle } }
+          : cur,
+      );
+    } catch (error) {
+      setWorkspaceHomeError(
+        error instanceof Error ? error.message : 'Could not rename workspace',
+      );
+      throw error;
+    }
+  }
+
   async function handleCreateWorkspaceProject() {
     if (!activeWorkspace) return;
     try {
@@ -625,6 +682,43 @@ export function EntryShell({
       setWorkspaceDetailError(
         error instanceof Error ? error.message : 'Could not create project',
       );
+    }
+  }
+
+  function handleRenameWorkspaceProject(projectId: string, title: string) {
+    setActiveWorkspace((cur) =>
+      cur
+        ? {
+            ...cur,
+            projects: cur.projects.map((p) =>
+              p.projectId === projectId ? { ...p, title } : p,
+            ),
+          }
+        : cur,
+    );
+    onRenameProject(projectId, title);
+  }
+
+  async function handleDeleteWorkspaceProject(
+    projectId: string,
+  ): Promise<boolean | void> {
+    try {
+      const result = await onDeleteProject(projectId);
+      if (result === false) return false;
+      setActiveWorkspace((cur) =>
+        cur
+          ? {
+              ...cur,
+              projects: cur.projects.filter((p) => p.projectId !== projectId),
+            }
+          : cur,
+      );
+      return result;
+    } catch (error) {
+      setWorkspaceDetailError(
+        error instanceof Error ? error.message : 'Could not delete project',
+      );
+      return false;
     }
   }
 
@@ -869,23 +963,17 @@ export function EntryShell({
                       </div>
                     ) : (
                       activeWorkspace.projects.map((project) => (
-                        <article className="wb-workspace-card" key={project.projectId}>
-                          <div className="wb-workspace-card__icon" aria-hidden>
-                            <Icon name="folder" size={18} />
-                          </div>
-                          <div className="wb-workspace-card__body">
-                            <p className="wb-workspace-card__meta">Project</p>
-                            <h2>{project.title}</h2>
-                          </div>
-                          <button
-                            type="button"
-                            className="wb-workspace-card__open"
-                            onClick={() => onOpenProject(project.projectId)}
-                            aria-label={`Open ${project.title}`}
-                          >
-                            <Icon name="chevron-right" size={16} />
-                          </button>
-                        </article>
+                        <WorkspaceProjectCardRow
+                          key={project.projectId}
+                          project={project}
+                          onOpen={() => onOpenProject(project.projectId)}
+                          onRename={(title) =>
+                            handleRenameWorkspaceProject(project.projectId, title)
+                          }
+                          onDelete={() =>
+                            handleDeleteWorkspaceProject(project.projectId)
+                          }
+                        />
                       ))
                     )}
                   </div>
@@ -897,10 +985,11 @@ export function EntryShell({
                   loading={workspaceHomeLoading}
                   error={workspaceHomeError ?? workspaceDetailError}
                   onRefresh={reloadWorkspaceHome}
-                  onCreateWorkspace={() => handleCreateWorkspace()}
+                  onCreateWorkspace={handleCreateWorkspace}
                   onOpenWorkspace={handleOpenWorkspace}
-                  onLogout={handleSignOut}
                   onOpenUserCenter={handleOpenUserCenter}
+                  onDeleteWorkspace={handleDeleteWorkspace}
+                  onRenameWorkspace={handleRenameWorkspace}
                 />
               )}
               {userCenterLoading ? (
@@ -1022,6 +1111,224 @@ export function EntryShell({
         onClose={() => setNewProjectOpen(false)}
       />
     </div>
+  );
+}
+
+// Inline project card rendered inside a workspace detail. Mirrors the
+// workspace card's three-dots overflow menu: Rename opens an inline
+// edited-title input, Delete opens a two-step confirm. Both reuse the
+// workspace-detail handlers that optimistically patch the local
+// `activeWorkspace.projects` list.
+function WorkspaceProjectCardRow({
+  project,
+  onOpen,
+  onRename,
+  onDelete,
+}: {
+  project: WorkspaceProjectCardType;
+  onOpen: () => void;
+  onRename: (title: string) => void;
+  onDelete: () => Promise<boolean | void> | boolean | void;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [draftTitle, setDraftTitle] = useState(project.title);
+  const [deleting, setDeleting] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const renameInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (menuRef.current && menuRef.current.contains(e.target as Node)) return;
+      setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    window.addEventListener('mousedown', onDocClick);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDocClick);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
+
+  useEffect(() => {
+    if (!renaming) return;
+    setDraftTitle(project.title);
+    renameInputRef.current?.focus();
+    renameInputRef.current?.select();
+  }, [renaming, project.title]);
+
+  const handleMoreClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setMenuOpen((cur) => !cur);
+  };
+
+  const handleStartRename = () => {
+    setMenuOpen(false);
+    setRenaming(true);
+  };
+
+  const commitRename = () => {
+    const trimmed = draftTitle.trim();
+    setRenaming(false);
+    if (trimmed && trimmed !== project.title) {
+      onRename(trimmed);
+    }
+  };
+
+  const handleRenameKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      commitRename();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      setRenaming(false);
+    }
+  };
+
+  const handleSaveRename = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    commitRename();
+  };
+
+  const handleCancelRename = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setRenaming(false);
+  };
+
+  const handleStartDelete = () => {
+    setMenuOpen(false);
+    setShowDeleteConfirm(true);
+  };
+
+  const handleConfirmDelete = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setShowDeleteConfirm(false);
+    if (!deleting) {
+      setDeleting(true);
+      void Promise.resolve(onDelete()).finally(() => setDeleting(false));
+    }
+  };
+
+  const handleCancelDelete = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setShowDeleteConfirm(false);
+  };
+
+  return (
+    <article className="wb-workspace-card wb-project-card" aria-label={`Project ${project.title}`}>
+      <div className="wb-workspace-card__icon" aria-hidden>
+        <Icon name="folder" size={18} />
+      </div>
+      <div className="wb-workspace-card__body">
+        <p className="wb-workspace-card__meta">Project</p>
+        {renaming ? (
+          <input
+            ref={renameInputRef}
+            type="text"
+            className="wb-workspace-card__rename-input"
+            value={draftTitle}
+            onChange={(e) => setDraftTitle(e.target.value)}
+            onKeyDown={handleRenameKeyDown}
+            onClick={(e) => e.stopPropagation()}
+            aria-label="Rename project"
+          />
+        ) : (
+          <h2>{project.title}</h2>
+        )}
+      </div>
+      <div className="wb-workspace-card__actions">
+        {renaming ? (
+          <>
+            <button
+              type="button"
+              className="wb-home__secondary-button wb-workspace-card__action-button"
+              onClick={handleCancelRename}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="wb-home__primary-button wb-workspace-card__action-button"
+              onClick={handleSaveRename}
+              disabled={draftTitle.trim().length === 0}
+            >
+              Save
+            </button>
+          </>
+        ) : showDeleteConfirm ? (
+          <>
+            <button
+              type="button"
+              className="wb-workspace-card__delete-confirm"
+              onClick={handleCancelDelete}
+              aria-label="Cancel"
+            >
+              <Icon name="close" size={14} />
+            </button>
+            <button
+              type="button"
+              className="wb-workspace-card__delete-confirm wb-workspace-card__delete-confirm--danger"
+              onClick={handleConfirmDelete}
+              aria-label="Delete"
+            >
+              <Icon name="trash" size={14} />
+            </button>
+          </>
+        ) : (
+          <div className="wb-workspace-card__menu-anchor" ref={menuRef}>
+            <button
+              type="button"
+              className="wb-workspace-card__more"
+              onClick={handleMoreClick}
+              aria-label={`More actions for project ${project.title}`}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+            >
+              <Icon name="more-horizontal" size={14} />
+            </button>
+            {menuOpen ? (
+              <div className="wb-workspace-card__menu" role="menu" onClick={(e) => e.stopPropagation()}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="wb-workspace-card__menu-item"
+                  onClick={handleStartRename}
+                >
+                  <Icon name="pencil" size={12} />
+                  <span>Rename</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="wb-workspace-card__menu-item wb-workspace-card__menu-item--danger"
+                  onClick={handleStartDelete}
+                >
+                  <Icon name="trash" size={12} />
+                  <span>Delete</span>
+                </button>
+              </div>
+            ) : null}
+          </div>
+        )}
+        {!renaming && !showDeleteConfirm ? (
+          <button
+            type="button"
+            className="wb-workspace-card__open"
+            onClick={onOpen}
+            aria-label={`Open ${project.title}`}
+          >
+            <Icon name="chevron-right" size={16} />
+          </button>
+        ) : null}
+      </div>
+    </article>
   );
 }
 

@@ -138,4 +138,63 @@ export function registerWorkbenchWorkspaceRoutes(
 
     res.json({ workspaceId, projectId });
   });
+
+  app.delete('/api/workspaces/:workspaceId', requireWorkbenchAuth(deps.authStore), async (req, res) => {
+    const user = resolveWorkbenchSessionUser(req, deps.authStore);
+    if (!user) {
+      res.status(401).json({ error: 'unauthorized' });
+      return;
+    }
+    const workspaceId =
+      typeof req.params.workspaceId === 'string' ? req.params.workspaceId : '';
+
+    const result = await deps.workspaceStore.deleteWorkspace(workspaceId, user.id);
+
+    switch (result) {
+      case 'deleted':
+        res.status(204).send();
+        break;
+      case 'not_found':
+        res.status(404).json({ error: 'workspace_not_found' });
+        break;
+      case 'forbidden':
+        res.status(403).json({ error: 'workspace_delete_forbidden' });
+        break;
+      case 'not_empty':
+        res.status(409).json({ error: 'workspace_not_empty' });
+        break;
+    }
+  });
+
+  app.patch('/api/workspaces/:workspaceId', requireWorkbenchAuth(deps.authStore), async (req, res) => {
+    const user = resolveWorkbenchSessionUser(req, deps.authStore);
+    if (!user) {
+      res.status(401).json({ error: 'unauthorized' });
+      return;
+    }
+    const workspaceId =
+      typeof req.params.workspaceId === 'string' ? req.params.workspaceId : '';
+    const body = req.body && typeof req.body === 'object' ? req.body as Record<string, unknown> : {};
+    const title = typeof body.title === 'string' ? body.title.trim() : '';
+    if (title.length === 0) {
+      res.status(400).json({ error: 'workspace_rename_invalid_title' });
+      return;
+    }
+
+    const result = await deps.workspaceStore.renameWorkspace(workspaceId, user.id, title);
+
+    switch (result) {
+      case 'renamed': {
+        const detail = deps.workspaceStore.getWorkspaceDetail(workspaceId, user.id);
+        res.status(200).json(detail ?? { ok: true });
+        break;
+      }
+      case 'not_found':
+        res.status(404).json({ error: 'workspace_not_found' });
+        break;
+      case 'forbidden':
+        res.status(403).json({ error: 'workspace_rename_forbidden' });
+        break;
+    }
+  });
 }
