@@ -22,6 +22,19 @@ vi.mock('../../src/router', () => ({
   useRoute: () => ({ kind: 'home' as const, view: 'home' as const }),
 }));
 
+vi.mock('../../src/providers/workbench', () => ({
+  fetchSession: vi.fn().mockResolvedValue({
+    id: 'u1',
+    email: 'owner@example.com',
+    displayName: 'Owner',
+  }),
+  fetchWorkspaceHome: vi.fn(),
+  login: vi.fn(),
+  logout: vi.fn(),
+  fetchUserCenter: vi.fn(),
+  createWorkspace: vi.fn(),
+}));
+
 // Minimal EntryView that surfaces the agent selection + onboarding state so
 // the test can observe whether the App-level auto-select fired.
 vi.mock('../../src/components/EntryView', () => ({

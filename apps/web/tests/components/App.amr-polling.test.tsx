@@ -22,6 +22,19 @@ vi.mock('../../src/router', () => ({
   useRoute: () => ({ kind: 'home' as const, view: 'home' as const }),
 }));
 
+vi.mock('../../src/providers/workbench', () => ({
+  fetchSession: vi.fn().mockResolvedValue({
+    id: 'u1',
+    email: 'owner@example.com',
+    displayName: 'Owner',
+  }),
+  fetchWorkspaceHome: vi.fn(),
+  login: vi.fn(),
+  logout: vi.fn(),
+  fetchUserCenter: vi.fn(),
+  createWorkspace: vi.fn(),
+}));
+
 vi.mock('../../src/components/EntryView', () => ({
   EntryView: ({
     agents,

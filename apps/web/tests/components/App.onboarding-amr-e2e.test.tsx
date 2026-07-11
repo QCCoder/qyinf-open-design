@@ -53,6 +53,19 @@ vi.mock('../../src/components/pet/pets', () => ({
   migrateCustomPetAtlas: vi.fn().mockResolvedValue(null),
 }));
 
+vi.mock('../../src/providers/workbench', () => ({
+  fetchSession: vi.fn().mockResolvedValue({
+    id: 'u1',
+    email: 'owner@example.com',
+    displayName: 'Owner',
+  }),
+  fetchWorkspaceHome: vi.fn(),
+  login: vi.fn(),
+  logout: vi.fn(),
+  fetchUserCenter: vi.fn(),
+  createWorkspace: vi.fn(),
+}));
+
 vi.mock('../../src/providers/registry', async () => {
   const actual = await vi.importActual<typeof import('../../src/providers/registry')>(
     '../../src/providers/registry',

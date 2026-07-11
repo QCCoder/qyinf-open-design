@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EntryShell } from '../../src/components/EntryShell';
 import { AMR_LOGIN_TIMEOUT_MS } from '../../src/components/amrLoginPolling';
 import { I18nProvider } from '../../src/i18n';
+import type { SessionUser } from '@open-design/contracts';
 import type { AgentInfo, AppConfig } from '../../src/types';
 
 const analyticsMocks = vi.hoisted(() => ({
@@ -29,6 +30,12 @@ vi.mock('../../src/analytics/provider', async (importOriginal) => {
 });
 
 const originalFetch = globalThis.fetch;
+
+const sessionUser: SessionUser = {
+  id: 'u1',
+  email: 'owner@example.com',
+  displayName: 'Owner',
+};
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -107,6 +114,8 @@ function renderOnboarding(
     onDeleteProject: vi.fn(),
     onRenameProject: vi.fn(),
     onChangeDefaultDesignSystem: vi.fn(),
+    sessionUser,
+    onSessionLogout: vi.fn(),
     onPersistComposioKey: vi.fn(),
     onOpenSettings: vi.fn(),
     onCompleteOnboarding: vi.fn(),
@@ -173,6 +182,8 @@ function renderHome(
     onDeleteProject: vi.fn(),
     onRenameProject: vi.fn(),
     onChangeDefaultDesignSystem: vi.fn(),
+    sessionUser,
+    onSessionLogout: vi.fn(),
     onPersistComposioKey: vi.fn(),
     onOpenSettings: vi.fn(),
     onCompleteOnboarding: vi.fn(),

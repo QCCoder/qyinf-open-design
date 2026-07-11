@@ -84,6 +84,12 @@ function renderEntryView(overrides: Partial<ComponentProps<typeof EntryView>> = 
         agentCliEnv: {},
       }}
       daemonLive
+      sessionUser={{
+        id: 'u1',
+        email: 'owner@example.com',
+        displayName: 'Owner',
+      }}
+      onSessionLogout={vi.fn()}
       onModeChange={vi.fn()}
       onAgentChange={vi.fn()}
       onAgentModelChange={vi.fn()}

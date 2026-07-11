@@ -2,10 +2,14 @@
 import type { DesktopExportPdfInput, DesktopExportPdfResult } from '@open-design/sidecar-proto';
 import express from 'express';
 import type { Express } from 'express';
-import { createCxinSession } from './cxin-auth-session.js';
-import { createCxinAuthStore } from './cxin-auth-store.js';
-import { registerCxinAuthRoutes } from './cxin-auth-routes.js';
-import { registerCxinHomeRoutes } from './cxin-home-routes.js';
+import { createWorkbenchAuthStore } from './workbench-auth-store.js';
+import { createWorkbenchWorkspaceStore } from './workbench-workspace-store.js';
+import {
+  createWorkbenchSession,
+  registerWorkbenchAuthRoutes,
+} from './workbench-auth-routes.js';
+import { registerWorkbenchWorkspaceRoutes } from './workbench-workspace-routes.js';
+import { registerWorkbenchUserCenterRoutes } from './workbench-user-center-routes.js';
 import multer from 'multer';
 import JSZip from 'jszip';
 import { execFile, spawn } from 'node:child_process';
@@ -6044,11 +6048,21 @@ export async function startServer({
     critiqueResponseCapBytes: critiqueCfg.parserMaxBlockBytes,
     critiqueRunRegistry,
   };
-  const cxinAuthStore = createCxinAuthStore({ dataDir: RUNTIME_DATA_DIR });
+  const workbenchAuthStore = createWorkbenchAuthStore({ dataDir: RUNTIME_DATA_DIR });
+  const workbenchWorkspaceStore = createWorkbenchWorkspaceStore({ dataDir: RUNTIME_DATA_DIR });
 
-  app.use(createCxinSession());
-  registerCxinAuthRoutes(app, { store: cxinAuthStore });
-  registerCxinHomeRoutes(app, { db, store: cxinAuthStore });
+  app.use(createWorkbenchSession());
+  registerWorkbenchAuthRoutes(app, { store: workbenchAuthStore });
+  registerWorkbenchWorkspaceRoutes(app, {
+    db,
+    projectsDir: PROJECTS_DIR,
+    authStore: workbenchAuthStore,
+    workspaceStore: workbenchWorkspaceStore,
+  });
+  registerWorkbenchUserCenterRoutes(app, {
+    authStore: workbenchAuthStore,
+    workspaceStore: workbenchWorkspaceStore,
+  });
 
   // External services
   registerMcpRoutes(app, {
@@ -6089,6 +6103,10 @@ export async function startServer({
     telemetry: { reportFinalizedMessage },
     appConfig: appConfigDeps,
     validation: validationDeps,
+    workbench: {
+      authStore: workbenchAuthStore,
+      workspaceStore: workbenchWorkspaceStore,
+    },
   });
   registerTerminalRoutes(app, {
     db,

@@ -1,6 +1,6 @@
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
-import type { Express, Response } from 'express';
+import type { Express, Request, Response } from 'express';
 import {
   defaultScenarioPluginIdForProjectMetadata,
   type ChatSessionMode,
@@ -30,8 +30,9 @@ import {
   writeProjectManifest,
 } from './project-locations.js';
 import { auditDesignSystemPackage } from './tools-connectors-cli.js';
+import { resolveWorkbenchSessionUser } from './workbench-auth-routes.js';
 
-export interface RegisterProjectRoutesDeps extends RouteDeps<'db' | 'design' | 'http' | 'paths' | 'projectStore' | 'projectFiles' | 'conversations' | 'templates' | 'status' | 'events' | 'ids' | 'telemetry' | 'appConfig' | 'validation'> {}
+export interface RegisterProjectRoutesDeps extends RouteDeps<'db' | 'design' | 'http' | 'paths' | 'projectStore' | 'projectFiles' | 'conversations' | 'templates' | 'status' | 'events' | 'ids' | 'telemetry' | 'appConfig' | 'validation' | 'workbench'> {}
 
 function projectDetailResolvedDir(
   projectsRoot: string,
@@ -765,6 +766,28 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
   const { subscribeFileEvents, activeProjectEventSinks } = ctx.events;
   const { randomId } = ctx.ids;
   const { validateProjectDesignSystemId, validateProjectSkillId } = ctx.validation;
+
+  function workbenchProjectVisibleForRequest(req: Request, projectId: string): boolean {
+    const workbench = ctx.workbench;
+    if (!workbench?.workspaceStore.hasProjectWorkspace(projectId)) return true;
+    const user = resolveWorkbenchSessionUser(req, workbench.authStore);
+    return Boolean(user && workbench.workspaceStore.isProjectMember(projectId, user.id));
+  }
+
+  function requireWorkbenchProjectAccess(req: Request, res: Response, projectId: string): boolean {
+    const workbench = ctx.workbench;
+    if (!workbench?.workspaceStore.hasProjectWorkspace(projectId)) return true;
+    const user = resolveWorkbenchSessionUser(req, workbench.authStore);
+    if (!user) {
+      res.status(401).json({ error: 'unauthorized' });
+      return false;
+    }
+    if (!workbench.workspaceStore.isProjectMember(projectId, user.id)) {
+      res.status(403).json({ error: 'project_forbidden' });
+      return false;
+    }
+    return true;
+  }
   async function loadPluginRegistryView() {
     const [skills, designSystems] = await Promise.all([
       listSkills(SKILLS_DIR),
@@ -1004,7 +1027,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
     }
   });
 
-  app.get('/api/projects', async (_req, res) => {
+  app.get('/api/projects', async (req, res) => {
     try {
       const locations = await configuredProjectLocations();
       const latestRunStatuses = listLatestProjectRunStatuses(db);
@@ -1029,6 +1052,7 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
       const body = {
         projects: listProjects(db)
           .filter((project: any) => projectVisibleForLocations(project, locations))
+          .filter((project: any) => workbenchProjectVisibleForRequest(req, project.id))
           .map((project: any) => ({
             ...project,
             status: composeProjectDisplayStatus(
@@ -1309,6 +1333,11 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
     } catch (err: any) {
       sendApiError(res, 400, 'BAD_REQUEST', String(err));
     }
+  });
+
+  app.use('/api/projects/:id', (req, res, next) => {
+    if (!requireWorkbenchProjectAccess(req, res, req.params.id)) return;
+    next();
   });
 
   app.get('/api/projects/:id', async (req, res) => {

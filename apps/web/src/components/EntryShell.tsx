@@ -26,6 +26,12 @@ import {
   type ConnectorDetail,
   type InstalledPluginRecord,
 } from '@open-design/contracts';
+import type {
+  SessionUser,
+  UserCenterResponse,
+  WorkspaceDetailResponse,
+  WorkspaceHomeResponse,
+} from '@open-design/contracts';
 import type { OpenDesignHostProjectImportSuccess } from '@open-design/host';
 import type { DesignSystemGenerateSnapshot } from './DesignSystemFlow';
 import { useAnalytics } from '../analytics/provider';
@@ -88,7 +94,8 @@ import {
   formatDiscordPresenceCount,
   useDiscordPresence,
 } from './useDiscordPresence';
-import { HomeView } from './HomeView';
+import { WorkspaceHome } from './WorkspaceHome';
+import { UserCenterPanel } from './UserCenterPanel';
 import {
   createPluginAuthoringHandoff,
   createPluginUseHandoff,
@@ -106,7 +113,6 @@ import {
 import { NewProjectModal } from './NewProjectModal';
 import { PluginsView } from './PluginsView';
 import type { CreateInput, CreateTab, ImportClaudeDesignOutcome } from './NewProjectPanel';
-import type { PluginLoopSubmit } from './PluginLoopHome';
 import type {
   PluginShareAction,
   PluginShareProjectOutcome,
@@ -139,6 +145,14 @@ import {
   providerModelsCacheKey,
   type ProviderModelsCache,
 } from './providerModelsCache';
+import {
+  createWorkspaceProject,
+  createWorkspace,
+  fetchWorkspaceDetail,
+  fetchUserCenter,
+  fetchWorkspaceHome,
+  logout,
+} from '../providers/workbench';
 
 // Persist the entry nav-rail open/collapsed state so it survives both a
 // home -> project -> home navigation (EntryShell unmounts on the project
@@ -289,6 +303,8 @@ interface Props {
   skillsLoading?: boolean;
   designSystemsLoading?: boolean;
   projectsLoading?: boolean;
+  sessionUser: SessionUser;
+  onSessionLogout: () => void;
   // Execution / model-switching context. Threaded down from `App` so the
   // top-bar `InlineModelSwitcher` can render the active mode/agent/model
   // and persist changes through the same callbacks the project view uses.
@@ -416,6 +432,8 @@ export function EntryShell({
   skillsLoading = false,
   designSystemsLoading = false,
   projectsLoading = false,
+  sessionUser,
+  onSessionLogout,
   config,
   providerModelsCache: sharedProviderModelsCache,
   onProviderModelsCacheChange,
@@ -483,6 +501,15 @@ export function EntryShell({
     useState<CreateTab>('prototype');
   const [integrationTab, setIntegrationTab] = useState<IntegrationTab>(integrationInitialTab);
   const [homePromptHandoff, setHomePromptHandoff] = useState<HomePromptHandoff | null>(null);
+  const [workspaceHome, setWorkspaceHome] = useState<WorkspaceHomeResponse | null>(null);
+  const [workspaceHomeLoading, setWorkspaceHomeLoading] = useState(false);
+  const [workspaceHomeError, setWorkspaceHomeError] = useState<string | null>(null);
+  const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceDetailResponse | null>(null);
+  const [workspaceDetailLoading, setWorkspaceDetailLoading] = useState(false);
+  const [workspaceDetailError, setWorkspaceDetailError] = useState<string | null>(null);
+  const [userCenter, setUserCenter] = useState<UserCenterResponse | null>(null);
+  const [userCenterLoading, setUserCenterLoading] = useState(false);
+  const [userCenterError, setUserCenterError] = useState<string | null>(null);
   const entryMainScrollRef = useRef<HTMLElement | null>(null);
   const analytics = useAnalytics();
   const discordOnlineLabel = discordPresence
@@ -536,6 +563,103 @@ export function EntryShell({
     setIntegrationTab(integrationInitialTab);
   }, [integrationInitialTab]);
 
+  async function reloadWorkspaceHome() {
+    setWorkspaceHomeLoading(true);
+    setWorkspaceHomeError(null);
+    try {
+      const next = await fetchWorkspaceHome();
+      setWorkspaceHome(next);
+    } catch (error) {
+      setWorkspaceHomeError(error instanceof Error ? error.message : 'Could not load workspaces');
+    } finally {
+      setWorkspaceHomeLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void reloadWorkspaceHome();
+  }, [sessionUser?.id]);
+
+  async function handleCreateWorkspace() {
+    try {
+      const result = await createWorkspace({ title: 'Untitled workspace' });
+      await reloadWorkspaceHome();
+      await handleOpenWorkspace(result.workspaceId);
+    } catch (error) {
+      setWorkspaceHomeError(
+        error instanceof Error ? error.message : 'Could not create workspace',
+      );
+    }
+  }
+
+  async function handleOpenWorkspace(workspaceId: string) {
+    setWorkspaceDetailLoading(true);
+    setWorkspaceDetailError(null);
+    try {
+      const detail = await fetchWorkspaceDetail(workspaceId);
+      setActiveWorkspace(detail);
+    } catch (error) {
+      setWorkspaceDetailError(
+        error instanceof Error ? error.message : 'Could not load workspace',
+      );
+    } finally {
+      setWorkspaceDetailLoading(false);
+    }
+  }
+
+  function handleCloseWorkspace() {
+    setActiveWorkspace(null);
+    setWorkspaceDetailError(null);
+  }
+
+  async function handleCreateWorkspaceProject() {
+    if (!activeWorkspace) return;
+    try {
+      const result = await createWorkspaceProject(activeWorkspace.workspace.id, {
+        title: 'Untitled project',
+      });
+      const detail = await fetchWorkspaceDetail(activeWorkspace.workspace.id);
+      setActiveWorkspace(detail);
+      onOpenProject(result.projectId);
+    } catch (error) {
+      setWorkspaceDetailError(
+        error instanceof Error ? error.message : 'Could not create project',
+      );
+    }
+  }
+
+  async function handleSignOut() {
+    try {
+      await logout();
+    } catch {
+      // If the logout request fails, still clear local state so the UI returns to login.
+    }
+    setWorkspaceHome(null);
+    setUserCenter(null);
+    onSessionLogout();
+  }
+
+  async function handleOpenUserCenter() {
+    if (userCenterLoading) return;
+    setUserCenterLoading(true);
+    setUserCenterError(null);
+    try {
+      const next = await fetchUserCenter();
+      setUserCenter(next);
+    } catch (error) {
+      setUserCenterError(
+        error instanceof Error ? error.message : 'Could not load user center',
+      );
+    } finally {
+      setUserCenterLoading(false);
+    }
+  }
+
+  function handleCloseUserCenter() {
+    setUserCenter(null);
+    setUserCenterError(null);
+  }
+
   function openIntegrationTab(tab: IntegrationTab) {
     setIntegrationTab(tab);
     changeView('integrations');
@@ -568,78 +692,6 @@ export function EntryShell({
     });
   }
 
-  // Plan §3.F5 — the home prompt-loop submit path. The user picks a
-  // plugin (which calls /api/plugins/:id/apply and binds a snapshot),
-  // edits the rendered example query if any, then presses Enter. We
-  // derive a project name from the active plugin (or prompt head),
-  // forward the pluginId so POST /api/projects pins the snapshot to
-  // project + conversation, and request auto-send of the first
-  // message so the user lands inside a running pipeline.
-  //
-  // Stage B of plugin-driven-flow-plan: the rail can stamp a
-  // `projectKind` on the payload so the created project records the
-  // chosen surface (image / video / audio, etc.). Free-form Home
-  // submits now arrive with the hidden od-default router plugin and
-  // projectKind='other', so the agent asks for the exact task type
-  // before continuing.
-  function handlePluginLoopSubmit(payload: PluginLoopSubmit) {
-    const head = payload.prompt.trim().split(/\s+/).slice(0, 8).join(' ');
-    const firstAttachmentName = payload.attachments?.[0]?.name ?? '';
-    const fallbackName = head.length > 0 ? head : firstAttachmentName || 'Untitled';
-    const name =
-      payload.pluginTitle && payload.pluginTitle.trim().length > 0
-        ? payload.pluginTitle.trim()
-        : fallbackName;
-    const metadata: ProjectMetadata = {
-      ...(payload.projectMetadata ?? {}),
-      kind: payload.projectKind ?? payload.projectMetadata?.kind ?? 'prototype',
-      nameSource: 'prompt',
-      ...(payload.contextPlugins && payload.contextPlugins.length > 0
-        ? { contextPlugins: payload.contextPlugins }
-        : {}),
-      ...(payload.contextMcpServers && payload.contextMcpServers.length > 0
-        ? { contextMcpServers: payload.contextMcpServers }
-        : {}),
-      ...(payload.contextConnectors && payload.contextConnectors.length > 0
-        ? { contextConnectors: payload.contextConnectors }
-        : {}),
-      // The Home working-directory picker grants the agent read-only
-      // awareness of a local folder (via `--add-dir`), it does NOT import
-      // that folder into Design Files. So the picked path becomes the new
-      // project's `linkedDirs` rather than its `baseDir`/`userWorkingDir`:
-      // Design Files stays the managed `.od/projects/<id>` artifact store,
-      // independent of the user's local files.
-      ...(payload.workingDir ? { linkedDirs: [payload.workingDir] } : {}),
-      ...(payload.examplePromptContext ? {
-        examplePrompt: true,
-        examplePromptTitle: payload.examplePromptContext.title,
-        examplePromptBrief: payload.examplePromptContext.brief,
-      } : {}),
-    };
-    onCreateProject({
-      name,
-      skillId: payload.skillId ?? null,
-      designSystemId: payload.designSystemId ?? null,
-      metadata,
-      pendingPrompt: payload.prompt,
-      ...(payload.pluginId ? { pluginId: payload.pluginId } : {}),
-      ...(payload.pluginType ? { pluginType: payload.pluginType } : {}),
-      ...(payload.appliedPluginSnapshotId
-        ? { appliedPluginSnapshotId: payload.appliedPluginSnapshotId }
-        : {}),
-      ...(payload.pluginInputs ? { pluginInputs: payload.pluginInputs } : {}),
-      ...(payload.conversationMode ? { conversationMode: payload.conversationMode } : {}),
-      ...(payload.attachments && payload.attachments.length > 0
-        ? { pendingFiles: payload.attachments }
-        : {}),
-      // No `userWorkingDirToken`: linkedDirs grant read-only `--add-dir`
-      // access and are validated by the daemon at create time, so they do
-      // not need the desktop main-process trust token that baseDir imports
-      // require for write access.
-      autoSendFirstMessage: true,
-    });
-  }
-
   function finishOnboarding() {
     onCompleteOnboarding();
     changeView('home');
@@ -659,7 +711,6 @@ export function EntryShell({
       }}
     />
   );
-
 
   if (view === 'onboarding') {
     return (
@@ -780,27 +831,96 @@ export function EntryShell({
             }`}
           >
             <div data-testid="entry-view-home" data-active={view === 'home' ? 'true' : 'false'} {...inactiveViewProps(view === 'home')}>
-              <HomeView
-                isActive={view === 'home'}
-                projects={projects}
-                projectsLoading={projectsLoading}
-                designSystems={designSystems}
-                defaultDesignSystemId={defaultDesignSystemId}
-                onSubmit={handlePluginLoopSubmit}
-                onOpenProject={onOpenProject}
-                onViewAllProjects={() => changeView('projects')}
-                onBrowseRegistry={() => changeView('plugins')}
-                onOpenIntegrations={() => openIntegrationTab('connectors')}
-                onOpenMcp={() => openIntegrationTab('mcp')}
-                onOpenNewProject={(tab) => {
-                  openNewProject(tab);
-                }}
-                promptHandoff={homePromptHandoff}
-                skills={skills}
-                skillsLoading={skillsLoading}
-                connectors={connectors}
-                promptTemplates={promptTemplates}
-              />
+              {workspaceDetailLoading ? (
+                <div className="wb-home__state" role="status">
+                  <Icon name="spinner" size={16} className="icon-spin" />
+                  <span>Loading workspace</span>
+                </div>
+              ) : activeWorkspace ? (
+                <section className="wb-home" aria-labelledby="wb-space-title">
+                  <header className="wb-home__header">
+                    <div>
+                      <button type="button" className="wb-home__secondary-button" onClick={handleCloseWorkspace}>
+                        Back
+                      </button>
+                      <h1 id="wb-space-title">{activeWorkspace.workspace.title}</h1>
+                      <p className="wb-home__eyebrow">{activeWorkspace.workspace.summary || 'Workspace space'}</p>
+                    </div>
+                    <div className="wb-home__actions">
+                      <button type="button" className="wb-home__primary-button" onClick={handleCreateWorkspaceProject}>
+                        <Icon name="plus" size={16} />
+                        <span>New project</span>
+                      </button>
+                    </div>
+                  </header>
+                  {workspaceDetailError ? (
+                    <div className="wb-home__state wb-home__state--error" role="alert">
+                      <Icon name="alert-triangle" size={16} />
+                      <span>{workspaceDetailError}</span>
+                    </div>
+                  ) : null}
+                  <div className="wb-home__grid" aria-label="Projects">
+                    <h2>Projects</h2>
+                    {activeWorkspace.projects.length === 0 ? (
+                      <div className="wb-home__empty">
+                        <Icon name="folder" size={20} />
+                        <strong>No projects yet</strong>
+                        <button type="button" onClick={handleCreateWorkspaceProject}>Create one</button>
+                      </div>
+                    ) : (
+                      activeWorkspace.projects.map((project) => (
+                        <article className="wb-workspace-card" key={project.projectId}>
+                          <div className="wb-workspace-card__icon" aria-hidden>
+                            <Icon name="folder" size={18} />
+                          </div>
+                          <div className="wb-workspace-card__body">
+                            <p className="wb-workspace-card__meta">Project</p>
+                            <h2>{project.title}</h2>
+                          </div>
+                          <button
+                            type="button"
+                            className="wb-workspace-card__open"
+                            onClick={() => onOpenProject(project.projectId)}
+                            aria-label={`Open ${project.title}`}
+                          >
+                            <Icon name="chevron-right" size={16} />
+                          </button>
+                        </article>
+                      ))
+                    )}
+                  </div>
+                </section>
+              ) : (
+                <WorkspaceHome
+                  user={sessionUser}
+                  home={workspaceHome}
+                  loading={workspaceHomeLoading}
+                  error={workspaceHomeError ?? workspaceDetailError}
+                  onRefresh={reloadWorkspaceHome}
+                  onCreateWorkspace={() => handleCreateWorkspace()}
+                  onOpenWorkspace={handleOpenWorkspace}
+                  onLogout={handleSignOut}
+                  onOpenUserCenter={handleOpenUserCenter}
+                />
+              )}
+              {userCenterLoading ? (
+                <div className="wb-user-center-overlay" role="status">
+                  <span>Loading account</span>
+                </div>
+              ) : userCenter ? (
+                <div className="wb-user-center-overlay" role="dialog" aria-label="User center">
+                  <UserCenterPanel
+                    user={userCenter.user}
+                    workspaces={userCenter.workspaces}
+                    onSignOut={handleSignOut}
+                    onClose={handleCloseUserCenter}
+                  />
+                </div>
+              ) : userCenterError ? (
+                <div className="wb-user-center-overlay" role="alert">
+                  <span>{userCenterError}</span>
+                </div>
+              ) : null}
             </div>
             <div data-testid="entry-view-projects" data-active={view === 'projects' ? 'true' : 'false'} {...inactiveViewProps(view === 'projects')}>
               {projectsLoading || skillsLoading || designSystemsLoading ? (

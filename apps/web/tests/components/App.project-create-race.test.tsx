@@ -127,6 +127,19 @@ vi.mock('../../src/components/EntryView', () => ({
   ),
 }));
 
+vi.mock('../../src/providers/workbench', () => ({
+  fetchSession: vi.fn().mockResolvedValue({
+    id: 'u1',
+    email: 'owner@example.com',
+    displayName: 'Owner',
+  }),
+  fetchWorkspaceHome: vi.fn(),
+  login: vi.fn(),
+  logout: vi.fn(),
+  fetchUserCenter: vi.fn(),
+  createWorkspace: vi.fn(),
+}));
+
 vi.mock('../../src/components/ProjectView', () => ({
   ProjectView: ({
     onBack,

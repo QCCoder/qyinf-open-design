@@ -2,6 +2,8 @@ import type { Express } from 'express';
 import type { SkillInfo } from './skills.js';
 import type { DesignSystemSummary } from './design-systems.js';
 import type { RoutineRoutesService } from './routes/routine.js';
+import type { WorkbenchAuthStore } from './workbench-auth-store.js';
+import type { WorkbenchWorkspaceStore } from './workbench-workspace-store.js';
 
 export interface HttpDeps {
   createSseResponse: (...args: any[]) => any;
@@ -114,6 +116,10 @@ export interface ServerContext {
   chat: any;
   agents: any;
   critique: any;
+  workbench?: {
+    authStore: WorkbenchAuthStore;
+    workspaceStore: WorkbenchWorkspaceStore;
+  };
   lifecycle?: {
     isDaemonShuttingDown: () => boolean;
   };

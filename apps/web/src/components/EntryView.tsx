@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
-import type { ConnectorDetail } from '@open-design/contracts';
+import type { ConnectorDetail, SessionUser } from '@open-design/contracts';
 import type { OpenDesignHostProjectImportSuccess } from '@open-design/host';
 import {
   DEFAULT_AUDIO_MODEL,
@@ -66,6 +66,8 @@ interface Props {
   integrationInitialTab?: IntegrationTab;
   composioConfigLoading?: boolean;
   daemonLive: boolean;
+  sessionUser: SessionUser;
+  onSessionLogout: () => void;
   onModeChange: (mode: ExecMode) => void;
   onAgentChange: (id: string) => void;
   onAgentModelChange: (
@@ -232,6 +234,8 @@ export function EntryView({
   integrationInitialTab,
   composioConfigLoading = false,
   daemonLive,
+  sessionUser,
+  onSessionLogout,
   onModeChange,
   onAgentChange,
   onAgentModelChange,
@@ -343,6 +347,8 @@ export function EntryView({
       skillsLoading={skillsLoading}
       designSystemsLoading={designSystemsLoading}
       projectsLoading={projectsLoading}
+      sessionUser={sessionUser}
+      onSessionLogout={onSessionLogout}
       config={config}
       providerModelsCache={providerModelsCache}
       onProviderModelsCacheChange={onProviderModelsCacheChange}

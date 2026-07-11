@@ -31,6 +31,19 @@ vi.mock('../../src/router', () => ({
   useRoute: () => useRouteMock(),
 }));
 
+vi.mock('../../src/providers/workbench', () => ({
+  fetchSession: vi.fn().mockResolvedValue({
+    id: 'u1',
+    email: 'owner@example.com',
+    displayName: 'Owner',
+  }),
+  fetchWorkspaceHome: vi.fn(),
+  login: vi.fn(),
+  logout: vi.fn(),
+  fetchUserCenter: vi.fn(),
+  createWorkspace: vi.fn(),
+}));
+
 vi.mock('../../src/components/EntryView', () => ({
   EntryView: ({ onOpenSettings }: { onOpenSettings: (section?: 'execution' | 'media') => void }) => (
     <div>
@@ -223,7 +236,7 @@ describe('App media provider sync flows', () => {
     });
 
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Open media settings' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open media settings' }));
 
     await waitFor(() => {
       expect(screen.getByRole('dialog', { name: 'Settings dialog' })).toBeTruthy();

@@ -13,8 +13,13 @@ import {
   projectKindToTracking,
   fidelityToTracking,
 } from '@open-design/contracts/analytics';
-import type { AmrModelsResponse, ChatSessionMode } from '@open-design/contracts';
+import type {
+  AmrModelsResponse,
+  ChatSessionMode,
+  SessionUser,
+} from '@open-design/contracts';
 import { EntryView } from './components/EntryView';
+import { WorkbenchLoginView } from './components/WorkbenchLoginView';
 import type { IntegrationTab } from './components/IntegrationsView';
 import { MarketplaceView } from './components/MarketplaceView';
 import { PluginDetailView } from './components/PluginDetailView';
@@ -100,6 +105,7 @@ import type {
 import type { OpenDesignHostProjectImportSuccess } from '@open-design/host';
 import { useI18n } from './i18n';
 import { liveArtifactTabId } from './types';
+import { fetchSession } from './providers/workbench';
 import type {
   AgentInfo,
   AgentModelChoice,
@@ -364,6 +370,8 @@ function AppInner() {
   const [settingsHighlight, setSettingsHighlight] = useState<SettingsHighlight>(null);
   const [integrationInitialTab, setIntegrationInitialTab] = useState<IntegrationTab>('mcp');
   const [daemonLive, setDaemonLive] = useState(false);
+  const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
+  const [sessionChecked, setSessionChecked] = useState(false);
   const [agents, setAgents] = useState<AgentInfo[]>([]);
   const amrModelsRef = useRef<AmrModelsResponse | null>(null);
   const amrPollGenerationRef = useRef(0);
@@ -434,6 +442,23 @@ function AppInner() {
   const [composioConfigLoading, setComposioConfigLoading] = useState(true);
   const route = useRoute();
   const analytics = useAnalytics();
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchSession()
+      .then((user) => {
+        if (!cancelled) setSessionUser(user);
+      })
+      .catch(() => {
+        if (!cancelled) setSessionUser(null);
+      })
+      .finally(() => {
+        if (!cancelled) setSessionChecked(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const beginAgentStreamRequest = useCallback(() => {
     agentStreamRequestSeqRef.current += 1;
@@ -1977,6 +2002,26 @@ function AppInner() {
     [designSystems, config.disabledDesignSystems],
   );
 
+  if (!sessionChecked) {
+    return (
+      <div className="wb-login">
+        <main className="wb-home__state" role="status">
+          <span>{t('common.loading')}</span>
+        </main>
+      </div>
+    );
+  }
+
+  if (!sessionUser) {
+    return (
+      <WorkbenchLoginView
+        onAuthenticated={(user) => {
+          setSessionUser(user);
+        }}
+      />
+    );
+  }
+
   // Phase 2B / spec §11.6 — marketplace deep UI dispatch. The
   // /marketplace and /marketplace/:id routes render outside the
   // EntryView / ProjectView split so the discovery surface stays
@@ -2082,6 +2127,8 @@ function AppInner() {
         integrationInitialTab={integrationInitialTab}
         composioConfigLoading={composioConfigLoading}
         daemonLive={daemonLive}
+        sessionUser={sessionUser}
+        onSessionLogout={() => setSessionUser(null)}
         onModeChange={handleModeChange}
         onAgentChange={handleAgentChange}
         onAgentModelChange={handleAgentModelChange}

@@ -31,6 +31,19 @@ vi.mock('../../src/router', () => ({
   useRoute: () => useRouteMock(),
 }));
 
+vi.mock('../../src/providers/workbench', () => ({
+  fetchSession: vi.fn().mockResolvedValue({
+    id: 'u1',
+    email: 'owner@example.com',
+    displayName: 'Owner',
+  }),
+  fetchWorkspaceHome: vi.fn(),
+  login: vi.fn(),
+  logout: vi.fn(),
+  fetchUserCenter: vi.fn(),
+  createWorkspace: vi.fn(),
+}));
+
 vi.mock('../../src/components/EntryView', () => ({
   EntryView: ({
     config,
@@ -355,7 +368,7 @@ describe('App connectors settings flows', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save connectors key' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save connectors key' }));
 
     await waitFor(() => {
       expect(mockedSyncComposioConfigToDaemon).toHaveBeenCalledWith(
@@ -403,7 +416,7 @@ describe('App connectors settings flows', () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clear connectors key' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear connectors key' }));
 
     await waitFor(() => {
       expect(mockedSyncComposioConfigToDaemon).toHaveBeenCalledWith({
