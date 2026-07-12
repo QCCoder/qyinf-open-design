@@ -132,6 +132,18 @@ export function migrateLoop(db: SqliteDb): void {
       UNIQUE(requirement_id, version)
     );
     CREATE INDEX IF NOT EXISTS idx_design_plans_requirement ON design_plans (requirement_id);
+
+    CREATE TABLE IF NOT EXISTS approval_records (
+      id TEXT PRIMARY KEY,
+      design_plan_id TEXT NOT NULL,
+      decision TEXT NOT NULL,            -- approve | changes_requested | reject
+      decider TEXT NOT NULL DEFAULT 'local',
+      decider_user_id TEXT,
+      opinion TEXT,
+      reviewed_version INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_approval_plan ON approval_records (design_plan_id);
   `);
 }
 
@@ -379,7 +391,7 @@ const ALLOWED_TRANSITIONS: Record<BacklogStatus, readonly BacklogStatus[]> = {
   draft: ['queued_for_analysis', 'closed'],
   queued_for_analysis: ['analyzing', 'draft', 'closed'],
   analyzing: ['design_ready', 'failed', 'blocked', 'closed'],
-  design_ready: ['queued_for_analysis', 'closed'],
+  design_ready: ['queued_for_analysis', 'approved_for_execution', 'closed'],
   failed: ['queued_for_analysis', 'closed'],
   blocked: ['queued_for_analysis', 'closed'],
   approved_for_execution: ['executing', 'closed'],
@@ -608,4 +620,49 @@ export function supersedePriorDesignPlans(db: SqliteDb, requirementId: string, e
   db.prepare(
     `UPDATE design_plans SET plan_status = 'superseded' WHERE requirement_id = ? AND id != ?`,
   ).run(requirementId, exceptId);
+}
+
+// ---------- approval records (review gate) ----------
+
+export interface ApprovalRecordRow {
+  id: string;
+  designPlanId: string;
+  decision: 'approve' | 'changes_requested' | 'reject';
+  decider: string;
+  deciderUserId: string | null;
+  opinion: string | null;
+  reviewedVersion: number;
+  createdAt: number;
+}
+
+const APR_COLS = `id, design_plan_id AS designPlanId, decision, decider,
+  decider_user_id AS deciderUserId, opinion, reviewed_version AS reviewedVersion,
+  created_at AS createdAt`;
+
+export function insertApprovalRecord(
+  db: SqliteDb,
+  input: { id: string; designPlanId: string; decision: 'approve' | 'changes_requested' | 'reject'; decider: string; deciderUserId?: string | null; opinion?: string | null; reviewedVersion: number },
+): ApprovalRecordRow {
+  const createdAt = Date.now();
+  db.prepare(
+    `INSERT INTO approval_records
+      (id, design_plan_id, decision, decider, decider_user_id, opinion, reviewed_version, created_at)
+     VALUES (@id, @design_plan_id, @decision, @decider, @decider_user_id, @opinion, @reviewed_version, @created_at)`,
+  ).run({
+    id: input.id,
+    design_plan_id: input.designPlanId,
+    decision: input.decision,
+    decider: input.decider,
+    decider_user_id: input.deciderUserId ?? null,
+    opinion: input.opinion ?? null,
+    reviewed_version: input.reviewedVersion,
+    created_at: createdAt,
+  });
+  return (db.prepare(`SELECT ${APR_COLS} FROM approval_records WHERE id = ?`).get(input.id) as ApprovalRecordRow | undefined)!;
+}
+
+export function listApprovalRecords(db: SqliteDb, designPlanId: string): ApprovalRecordRow[] {
+  return db
+    .prepare(`SELECT ${APR_COLS} FROM approval_records WHERE design_plan_id = ? ORDER BY created_at ASC, id ASC`)
+    .all(designPlanId) as ApprovalRecordRow[];
 }
