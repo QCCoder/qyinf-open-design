@@ -15,8 +15,26 @@ import {
   updateRepoSync,
 } from './persistence.js';
 import { cloneRepo, managedReposDir, refreshRepo } from './git.js';
+import type { RepoFileEntry } from '@open-design/contracts';
 
 type SqliteDb = Database.Database;
+
+// Cap a single-level directory listing so a repo with a huge dir can't blow up the response.
+const MAX_FILE_ENTRIES = 1000;
+
+function listRepoDir(root: string, absTarget: string): RepoFileEntry[] {
+  const entries = fs.readdirSync(absTarget, { withFileTypes: true });
+  const out: RepoFileEntry[] = [];
+  for (const de of entries) {
+    if (out.length >= MAX_FILE_ENTRIES) break;
+    const full = path.join(absTarget, de.name);
+    try {
+      const st = fs.statSync(full);
+      out.push({ name: de.name, type: de.isDirectory() ? 'dir' : 'file', size: st.size });
+    } catch { /* skip unreadable */ }
+  }
+  return out;
+}
 
 export interface RepoRouteDeps {
   db: SqliteDb;
@@ -121,5 +139,26 @@ export function registerRepoRoutes(app: Express, deps: RepoRouteDeps): void {
     deleteRepo(deps.db, repo.id);
     appendAuditEvent(deps.db, { workspaceId: repo.workspaceId, actor: 'local', objectType: 'repo', objectId: repo.id, eventType: 'repo_removed', beforeState: repo });
     res.status(204).end();
+  });
+
+  app.get('/api/workspaces/:workspaceId/repos/:repoId/files', (req, res) => {
+    if (!requireWorkspace(deps.db, req.params.workspaceId, res)) return;
+    const repo = getRepoForWorkspace(deps.db, req.params.workspaceId, req.params.repoId);
+    if (!repo) { res.status(404).json({ error: 'repo not found' }); return; }
+    const root = path.resolve(repo.localRoot);
+    const rel = typeof req.query.path === 'string' ? req.query.path : '';
+    const target = path.resolve(root, rel);
+    // Containment guard: target must equal root or live beneath it.
+    if (target !== root && !target.startsWith(root + path.sep)) {
+      res.status(403).json({ error: 'path escapes repository root' });
+      return;
+    }
+    try {
+      const st = fs.statSync(target);
+      if (!st.isDirectory()) { res.status(400).json({ error: 'path is not a directory' }); return; }
+    } catch {
+      res.status(404).json({ error: 'path not found' }); return;
+    }
+    res.json({ entries: listRepoDir(root, target) });
   });
 }
