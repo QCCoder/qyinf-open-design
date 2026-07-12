@@ -124,4 +124,29 @@ describe('loop skill-plugin scan-import', () => {
     });
     expect(res.status).toBe(404);
   });
+
+  it('re-importing the same scanned skill adds a new version, not a duplicate item', async () => {
+    const skills = await listSkills([skillsRoot]);
+    const skillId = skills[0]!.id;
+
+    const first = await fetch(`http://127.0.0.1:${port}/api/skills/import-scan`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ skillId }),
+    });
+    expect(first.status).toBe(201);
+
+    const second = await fetch(`http://127.0.0.1:${port}/api/skills/import-scan`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ skillId }),
+    });
+    expect(second.status).toBe(201);
+    const out = (await second.json()) as { item: { id: string }; version: { version: string } };
+    expect(out.version.version).toBe('0.2.0');
+
+    const list = await (await fetch(`http://127.0.0.1:${port}/api/skill-plugins`)).json() as ListSkillPluginsResponse;
+    expect(list.items).toHaveLength(1);
+
+    const versions = await (await fetch(`http://127.0.0.1:${port}/api/skill-plugins/${out.item.id}/versions`)).json() as { versions: SkillPluginVersion[] };
+    expect(versions.versions.map((v) => v.version)).toEqual(['0.1.0', '0.2.0']);
+  });
 });

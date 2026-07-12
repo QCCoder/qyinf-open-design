@@ -257,6 +257,9 @@ export function listLibraryItems(db: SqliteDb): LibraryItemRow[] {
 export function getLibraryItem(db: SqliteDb, id: string): LibraryItemRow | null {
   return (db.prepare(`SELECT ${LIB_COLS} FROM skill_plugin_library_items WHERE id = ?`).get(id) as LibraryItemRow | undefined) ?? null;
 }
+export function getLibraryItemBySourceRef(db: SqliteDb, sourceKind: 'scan-file' | 'authored', sourceRef: string): LibraryItemRow | null {
+  return (db.prepare(`SELECT ${LIB_COLS} FROM skill_plugin_library_items WHERE source_kind = ? AND source_ref = ?`).get(sourceKind, sourceRef) as LibraryItemRow | undefined) ?? null;
+}
 export function updateLibraryItem(db: SqliteDb, id: string, patch: { name?: string; description?: string | null; currentVersionId?: string | null }): void {
   const sets: string[] = ['updated_at = ?']; const vals: unknown[] = [Date.now()];
   if (patch.name !== undefined) { sets.push('name = ?'); vals.push(patch.name); }

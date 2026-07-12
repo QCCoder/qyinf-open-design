@@ -7,7 +7,7 @@ import path from 'node:path';
 import { findSkillById, listSkills } from '../skills.js';
 import { appendAuditEvent } from './audit.js';
 import {
-  insertLibraryItem, getLibraryItem, listLibraryItems, updateLibraryItem, deleteLibraryItem, countInstallationsOfItem,
+  insertLibraryItem, getLibraryItem, getLibraryItemBySourceRef, listLibraryItems, updateLibraryItem, deleteLibraryItem, countInstallationsOfItem,
   insertVersion, listVersions, getVersion, latestVersionString,
 } from './persistence.js';
 
@@ -130,10 +130,27 @@ export function registerSkillPluginRoutes(app: Express, deps: SkillPluginRouteDe
     let body = skill.body;
     try { body = fs.readFileSync(skillPath, 'utf8'); } catch { /* fall back to scanned body */ }
     const contentDigest = 'sha256:' + createHash('sha256').update(body).digest('hex').slice(0, 16);
+    const snap = JSON.stringify({ name: skill.name, description: skill.description });
+
+    // Idempotent per-item: re-importing the same SKILL.md (keyed by source_ref)
+    // adds a NEW version to the EXISTING library item instead of creating a
+    // duplicate. Re-import/re-author creates a new version, never overwrites.
+    const existing = getLibraryItemBySourceRef(deps.db, 'scan-file', skillPath);
+    if (existing) {
+      const version = bumpVersion(latestVersionString(deps.db, existing.id));
+      const vid = randomUUID();
+      const newVersion = insertVersion(deps.db, { id: vid, libraryItemId: existing.id, version, contentRef: skillPath, contentDigest, definitionSnapshot: snap, source: 'scan-import' });
+      updateLibraryItem(deps.db, existing.id, { currentVersionId: vid });
+      const out = getLibraryItem(deps.db, existing.id)!;
+      appendAuditEvent(deps.db, { workspaceId: null, actor: 'local', objectType: 'skill_plugin', objectId: existing.id, eventType: 'skill_imported', afterState: out });
+      res.status(201).json({ item: out, version: newVersion });
+      return;
+    }
+
     const id = randomUUID();
     const item = insertLibraryItem(deps.db, { id, name: skill.name, description: skill.description || null, sourceKind: 'scan-file', sourceRef: skillPath });
     const vid = randomUUID();
-    const version = insertVersion(deps.db, { id: vid, libraryItemId: id, version: '0.1.0', contentRef: skillPath, contentDigest, definitionSnapshot: JSON.stringify({ name: skill.name, description: skill.description }), source: 'scan-import' });
+    const version = insertVersion(deps.db, { id: vid, libraryItemId: id, version: '0.1.0', contentRef: skillPath, contentDigest, definitionSnapshot: snap, source: 'scan-import' });
     updateLibraryItem(deps.db, id, { currentVersionId: vid });
     const out = getLibraryItem(deps.db, id)!;
     appendAuditEvent(deps.db, { workspaceId: null, actor: 'local', objectType: 'skill_plugin', objectId: id, eventType: 'skill_imported', afterState: out });
