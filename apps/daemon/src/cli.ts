@@ -12,13 +12,21 @@ import { runLiveArtifactsToolCli } from './tools-live-artifacts-cli.js';
 import { splitResearchSubcommand } from './research/cli-args.js';
 import { DEFAULT_DAEMON_URL, resolveDaemonUrl } from './daemon-url.js';
 import type {
+  AddSkillPluginVersionResponse,
   BindRepoResponse,
+  CreateSkillPluginResponse,
   CreateWorkspaceResponse,
+  GetSkillPluginResponse,
+  ImportScanSkillResponse,
+  InstallSkillPluginResponse,
   ListAuditEventsResponse,
   ListRepoFilesResponse,
   ListReposResponse,
+  ListSkillInstallationsResponse,
+  ListSkillPluginsResponse,
   ListWorkspacesResponse,
   RepoBinding,
+  WorkspaceSkillInstallation,
 } from '@open-design/contracts';
 import { requestJsonIpc } from '@open-design/sidecar';
 import { SIDECAR_ENV, SIDECAR_MESSAGES } from '@open-design/sidecar-proto';
@@ -275,6 +283,8 @@ const SUBCOMMAND_MAP = {
   workspace: (rest: string[]) => runWorkspaceCli(rest),
   audit: (rest: string[]) => runAuditCli(rest),
   repo: (rest: string[]) => runRepoCli(rest),
+  'skill-plugin': (rest: string[]) => runSkillPluginCli(rest),
+  'skill-installation': (rest: string[]) => runSkillInstallationCli(rest),
   memory: runMemory,
   run: runRun,
   files: runFiles,
@@ -8108,5 +8118,194 @@ export async function runRepoCli(
   if (!res.ok) throw new Error(payload.error ?? `repo list failed: ${res.status}`);
   if (json) console.log(JSON.stringify(payload));
   else for (const r of payload.repos) console.log(`${r.id}\t${r.kind}\t${r.sourceType}\t${r.sourceRef}`);
+  return payload;
+}
+
+/**
+ * `od skill-plugin create|info|add-version|import-scan|list`. Supports `--json`
+ * for machine-readable output. Mirrors the skill-plugin routes registered in
+ * loop/skill-plugin-routes.ts. Calls `/api/skill-plugins*` and
+ * `/api/skills/import-scan` exclusively — the daemon HTTP layer is the single
+ * source of truth. Every fetch result is guarded by `res.ok`.
+ */
+export async function runSkillPluginCli(
+  rest: string[],
+  opts: { daemonUrl: string } = { daemonUrl: defaultDaemonUrl() },
+): Promise<
+  | CreateSkillPluginResponse
+  | ListSkillPluginsResponse
+  | GetSkillPluginResponse
+  | AddSkillPluginVersionResponse
+  | ImportScanSkillResponse
+> {
+  const base = opts.daemonUrl.replace(/\/$/, '');
+  const json = rest.includes('--json');
+  const flag = (name: string): string | undefined => {
+    const i = rest.indexOf(name);
+    return i >= 0 ? rest[i + 1] : undefined;
+  };
+  const sub = rest[0];
+
+  if (sub === 'create') {
+    const name = flag('--name');
+    if (!name) throw new Error('od skill-plugin create --name <name> required');
+    const definition = flag('--definition');
+    const description = flag('--description');
+    const body: Record<string, unknown> = { name };
+    if (definition !== undefined) body.definition = JSON.parse(definition);
+    if (description !== undefined) body.description = description;
+    const res = await fetch(`${base}/api/skill-plugins`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const payload = (await res.json()) as CreateSkillPluginResponse & { error?: string };
+    if (!res.ok) throw new Error(payload.error ?? `skill-plugin create failed: ${res.status}`);
+    if (json) console.log(JSON.stringify(payload));
+    else console.log(`${payload.item.id}\t${payload.item.name}\tv${payload.initialVersion.version}`);
+    return payload;
+  }
+
+  if (sub === 'info') {
+    const itemId = flag('--item');
+    if (!itemId) throw new Error('od skill-plugin info --item <id> required');
+    const res = await fetch(`${base}/api/skill-plugins/${encodeURIComponent(itemId)}`);
+    const payload = (await res.json()) as GetSkillPluginResponse & { error?: string };
+    if (!res.ok) throw new Error(payload.error ?? `skill-plugin info failed: ${res.status}`);
+    if (json) console.log(JSON.stringify(payload));
+    else console.log(`${payload.item.id}\t${payload.item.name}\t${payload.currentVersion ? 'v' + payload.currentVersion.version : 'none'}`);
+    return payload;
+  }
+
+  if (sub === 'add-version') {
+    const itemId = flag('--item');
+    if (!itemId) throw new Error('od skill-plugin add-version --item <id> required');
+    const definition = flag('--definition');
+    const version = flag('--version');
+    const body: Record<string, unknown> = {};
+    if (definition !== undefined) body.definition = JSON.parse(definition);
+    if (version !== undefined) body.version = version;
+    const res = await fetch(`${base}/api/skill-plugins/${encodeURIComponent(itemId)}/versions`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const payload = (await res.json()) as AddSkillPluginVersionResponse & { error?: string };
+    if (!res.ok) throw new Error(payload.error ?? `skill-plugin add-version failed: ${res.status}`);
+    if (json) console.log(JSON.stringify(payload));
+    else console.log(`${payload.version.id}\tv${payload.version.version}`);
+    return payload;
+  }
+
+  if (sub === 'import-scan') {
+    const skillId = flag('--skill-id');
+    if (!skillId) throw new Error('od skill-plugin import-scan --skill-id <id> required');
+    const res = await fetch(`${base}/api/skills/import-scan`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ skillId }),
+    });
+    const payload = (await res.json()) as ImportScanSkillResponse & { error?: string };
+    if (!res.ok) throw new Error(payload.error ?? `skill-plugin import-scan failed: ${res.status}`);
+    if (json) console.log(JSON.stringify(payload));
+    else console.log(`${payload.item.id}\t${payload.item.name}\tv${payload.version.version}`);
+    return payload;
+  }
+
+  // default: list
+  const res = await fetch(`${base}/api/skill-plugins`);
+  const payload = (await res.json()) as ListSkillPluginsResponse & { error?: string };
+  if (!res.ok) throw new Error(payload.error ?? `skill-plugin list failed: ${res.status}`);
+  if (json) console.log(JSON.stringify(payload));
+  else for (const it of payload.items) console.log(`${it.id}\t${it.name}\t${it.sourceKind}`);
+  return payload;
+}
+
+/**
+ * `od skill-installation install|update|remove|list`. Supports `--json` for
+ * machine-readable output. Mirrors the installation routes registered in
+ * loop/skill-installation-routes.ts. Calls
+ * `/api/workspaces/:workspaceId/skill-installations*` exclusively — the daemon
+ * HTTP layer is the single source of truth. Every fetch result is guarded by
+ * `res.ok`.
+ */
+export async function runSkillInstallationCli(
+  rest: string[],
+  opts: { daemonUrl: string } = { daemonUrl: defaultDaemonUrl() },
+): Promise<InstallSkillPluginResponse | ListSkillInstallationsResponse> {
+  const base = opts.daemonUrl.replace(/\/$/, '');
+  const json = rest.includes('--json');
+  const flag = (name: string): string | undefined => {
+    const i = rest.indexOf(name);
+    return i >= 0 ? rest[i + 1] : undefined;
+  };
+  const workspace = flag('--workspace');
+  const sub = rest[0];
+
+  if (sub === 'install') {
+    if (!workspace) throw new Error('od skill-installation install --workspace <id> required');
+    const item = flag('--item');
+    const version = flag('--version');
+    if (!item || !version) throw new Error('od skill-installation install --item <id> --version <id> required');
+    const body: Record<string, unknown> = { libraryItemId: item, installedVersionId: version };
+    const enabled = flag('--enabled');
+    if (enabled !== undefined) body.enabled = Number(enabled);
+    const runConfig = flag('--run-config');
+    if (runConfig !== undefined) body.runConfig = JSON.parse(runConfig);
+    const authorizedResources = flag('--authorized-resources');
+    if (authorizedResources !== undefined) body.authorizedResources = JSON.parse(authorizedResources);
+    const res = await fetch(`${base}/api/workspaces/${encodeURIComponent(workspace)}/skill-installations`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const payload = (await res.json()) as InstallSkillPluginResponse & { error?: string };
+    if (!res.ok) throw new Error(payload.error ?? `skill-installation install failed: ${res.status}`);
+    if (json) console.log(JSON.stringify(payload));
+    else console.log(`${payload.installation.id}\t${payload.installation.libraryItemId}\tenabled=${payload.installation.enabled}`);
+    return payload;
+  }
+
+  if (sub === 'update') {
+    if (!workspace) throw new Error('od skill-installation update --workspace <id> required');
+    const inst = flag('--installation');
+    if (!inst) throw new Error('od skill-installation update --installation <id> required');
+    const body: Record<string, unknown> = {};
+    const enabled = flag('--enabled');
+    if (enabled !== undefined) body.enabled = Number(enabled);
+    const runConfig = flag('--run-config');
+    if (runConfig !== undefined) body.runConfig = JSON.parse(runConfig);
+    const authorizedResources = flag('--authorized-resources');
+    if (authorizedResources !== undefined) body.authorizedResources = JSON.parse(authorizedResources);
+    const res = await fetch(`${base}/api/workspaces/${encodeURIComponent(workspace)}/skill-installations/${encodeURIComponent(inst)}`, {
+      method: 'PUT', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const payload = (await res.json()) as InstallSkillPluginResponse & { error?: string };
+    if (!res.ok) throw new Error(payload.error ?? `skill-installation update failed: ${res.status}`);
+    if (json) console.log(JSON.stringify(payload));
+    else console.log(`${payload.installation.id}\tenabled=${payload.installation.enabled}`);
+    return payload;
+  }
+
+  if (sub === 'remove') {
+    if (!workspace) throw new Error('od skill-installation remove --workspace <id> required');
+    const inst = flag('--installation');
+    if (!inst) throw new Error('od skill-installation remove --installation <id> required');
+    const res = await fetch(`${base}/api/workspaces/${encodeURIComponent(workspace)}/skill-installations/${encodeURIComponent(inst)}`, { method: 'DELETE' });
+    if (!res.ok) {
+      const errPayload = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(errPayload.error ?? `skill-installation remove failed: ${res.status}`);
+    }
+    // DELETE returns 204 (no body); mirror repo remove by echoing the id.
+    const out: InstallSkillPluginResponse = { installation: { id: inst } as WorkspaceSkillInstallation };
+    if (json) console.log(JSON.stringify(out));
+    else console.log(`${inst}\tremoved`);
+    return out;
+  }
+
+  // default: list (requires --workspace)
+  if (!workspace) throw new Error('od skill-installation list --workspace <id> required');
+  const res = await fetch(`${base}/api/workspaces/${encodeURIComponent(workspace)}/skill-installations`);
+  const payload = (await res.json()) as ListSkillInstallationsResponse & { error?: string };
+  if (!res.ok) throw new Error(payload.error ?? `skill-installation list failed: ${res.status}`);
+  if (json) console.log(JSON.stringify(payload));
+  else for (const i of payload.installations) console.log(`${i.id}\t${i.libraryItemId}\tenabled=${i.enabled}`);
   return payload;
 }
