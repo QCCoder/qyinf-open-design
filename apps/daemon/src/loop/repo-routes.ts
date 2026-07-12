@@ -28,6 +28,12 @@ function listRepoDir(root: string, absTarget: string): RepoFileEntry[] {
   for (const de of entries) {
     if (out.length >= MAX_FILE_ENTRIES) break;
     const full = path.join(absTarget, de.name);
+    // Skip symlinks before stat-ing: the analysis context walker reads repo
+    // trees, and a symlinked entry could escape the managed repo root. `stat`
+    // would follow the link; `lstat` lets us detect and drop it here.
+    try {
+      if (fs.lstatSync(full).isSymbolicLink()) continue;
+    } catch { /* skip unreadable */ }
     try {
       const st = fs.statSync(full);
       out.push({ name: de.name, type: de.isDirectory() ? 'dir' : 'file', size: st.size });

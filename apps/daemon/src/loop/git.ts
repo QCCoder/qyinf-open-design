@@ -31,15 +31,23 @@ export async function refreshRepo(dest: string, opts: { timeout?: number } = {})
   const o = { timeout: opts.timeout ?? GIT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 };
   try {
     await execFileP('git', ['-C', dest, 'fetch', '--all'], o);
-    // pull --ff-only on the tracked branch; ignore non-fatal "no branch" cases
-    try {
-      await execFileP('git', ['-C', dest, 'pull', '--ff-only'], o);
-    } catch {
-      /* shallow/detached repos may have no upstream — fetch is enough */
-    }
   } catch (err) {
     const e = err as { stderr?: string; message?: string };
     throw new Error(firstLine(e.stderr || e.message));
+  }
+  // pull --ff-only on the tracked branch. Only swallow the benign "no
+  // upstream / already up to date / cannot fast-forward" cases — a shallow or
+  // detached clone may legitimately have no upstream, in which case the fetch
+  // above is sufficient. Anything else (auth failure, corrupt index, real git
+  // error) must propagate so the caller sees a real refresh failure.
+  try {
+    await execFileP('git', ['-C', dest, 'pull', '--ff-only'], o);
+  } catch (err) {
+    const e = err as { stderr?: string; message?: string };
+    const msg = `${e.stderr ?? ''} ${e.message ?? ''}`;
+    if (!/no upstream|not possible to fast-forward|already up to date/i.test(msg)) {
+      throw new Error(firstLine(e.stderr || e.message));
+    }
   }
 }
 
