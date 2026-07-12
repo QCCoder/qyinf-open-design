@@ -29,7 +29,7 @@ describe('loop cli', () => {
     const db = openDatabase(tempDir, { dataDir: tempDir });
     const app = express();
     app.use(express.json());
-    registerLoopRoutes(app, { db, dataDir: tempDir });
+    registerLoopRoutes(app, { db, dataDir: tempDir, skillsRoots: [] });
     const r = await listen(app);
     server = r.server;
     port = r.port;

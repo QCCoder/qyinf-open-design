@@ -27,7 +27,7 @@ describe('loop repo cli', () => {
     const db = openDatabase(tempDir, { dataDir: tempDir });
     wsId = insertWorkspace(db, { name: 'W', storagePath: 'w' }).id;
     const app = express(); app.use(express.json());
-    registerLoopRoutes(app, { db, dataDir: tempDir });
+    registerLoopRoutes(app, { db, dataDir: tempDir, skillsRoots: [] });
     const r = await listen(app); server = r.server; port = r.port;
   });
   afterEach(() => { server?.close(); closeDatabase(); rmSync(tempDir, { recursive: true, force: true }); });

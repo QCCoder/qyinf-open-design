@@ -5508,7 +5508,7 @@ export async function startServer({
     appConfig: { readAppConfig },
   });
 
-  registerLoopRoutes(app, { db, dataDir: RUNTIME_DATA_DIR });
+  registerLoopRoutes(app, { db, dataDir: RUNTIME_DATA_DIR, skillsRoots: SKILL_ROOTS });
 
   app.get('/api/automation-source-packets', async (req, res) => {
     try {
