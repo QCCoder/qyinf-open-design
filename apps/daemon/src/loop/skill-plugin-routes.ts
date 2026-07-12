@@ -1,7 +1,10 @@
 import type Database from 'better-sqlite3';
 import type { Express } from 'express';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 
+import { findSkillById, listSkills } from '../skills.js';
 import { appendAuditEvent } from './audit.js';
 import {
   insertLibraryItem, getLibraryItem, listLibraryItems, updateLibraryItem, deleteLibraryItem, countInstallationsOfItem,
@@ -117,7 +120,25 @@ export function registerSkillPluginRoutes(app: Express, deps: SkillPluginRouteDe
     res.json({ versions: listVersions(deps.db, item.id) });
   });
 
-  // POST /api/skills/import-scan — added in Task 3 (same registrar).
+  app.post('/api/skills/import-scan', async (req, res) => {
+    const skillId = typeof req.body?.skillId === 'string' && req.body.skillId.trim() ? req.body.skillId.trim() : null;
+    if (!skillId) { res.status(400).json({ error: 'skillId required' }); return; }
+    const skills = await listSkills(deps.skillsRoots);
+    const skill = findSkillById(skills, skillId);
+    if (!skill) { res.status(404).json({ error: 'scanned skill not found' }); return; }
+    const skillPath = path.join(skill.dir, 'SKILL.md');
+    let body = skill.body;
+    try { body = fs.readFileSync(skillPath, 'utf8'); } catch { /* fall back to scanned body */ }
+    const contentDigest = 'sha256:' + createHash('sha256').update(body).digest('hex').slice(0, 16);
+    const id = randomUUID();
+    const item = insertLibraryItem(deps.db, { id, name: skill.name, description: skill.description || null, sourceKind: 'scan-file', sourceRef: skillPath });
+    const vid = randomUUID();
+    const version = insertVersion(deps.db, { id: vid, libraryItemId: id, version: '0.1.0', contentRef: skillPath, contentDigest, definitionSnapshot: JSON.stringify({ name: skill.name, description: skill.description }), source: 'scan-import' });
+    updateLibraryItem(deps.db, id, { currentVersionId: vid });
+    const out = getLibraryItem(deps.db, id)!;
+    appendAuditEvent(deps.db, { workspaceId: null, actor: 'local', objectType: 'skill_plugin', objectId: id, eventType: 'skill_imported', afterState: out });
+    res.status(201).json({ item: out, version });
+  });
 }
 
 // small helper kept local to avoid widening Task 1 surface; safe read-only query

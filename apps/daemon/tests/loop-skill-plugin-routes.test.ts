@@ -1,11 +1,12 @@
 import express from 'express';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
 import { closeDatabase, openDatabase } from '../src/db.js';
 import { registerSkillPluginRoutes } from '../src/loop/skill-plugin-routes.js';
+import { listSkills } from '../src/skills.js';
 import type { AddSkillPluginVersionResponse, CreateSkillPluginResponse, ListSkillPluginsResponse, SkillPluginVersion } from '@open-design/contracts';
 
 describe('loop skill-plugin library routes', () => {
@@ -69,5 +70,58 @@ describe('loop skill-plugin library routes', () => {
     expect(bad.status).toBe(400);
     const missing = await fetch(`http://127.0.0.1:${port}/api/skill-plugins/nope`);
     expect(missing.status).toBe(404);
+  });
+});
+
+describe('loop skill-plugin scan-import', () => {
+  let tempDir: string;
+  let skillsRoot: string;
+  let app: express.Express;
+  let port = 0;
+  let server: ReturnType<express.Express['listen']> | undefined;
+
+  async function listen(a: express.Express) {
+    const s = a.listen(0, '127.0.0.1');
+    await new Promise<void>((resolve, reject) => { s.once('listening', resolve); s.once('error', reject); });
+    const addr = s.address(); if (!addr || typeof addr === 'string') throw new Error('no port');
+    return { server: s, port: addr.port };
+  }
+
+  beforeEach(async () => {
+    tempDir = mkdtempSync(path.join(os.tmpdir(), 'od-loop-sp-import-'));
+    skillsRoot = path.join(tempDir, 'skills'); mkdirSync(skillsRoot);
+    // fixture SKILL.md — name/description only (we drop od.* design fields)
+    const dir = path.join(skillsRoot, 'greeter'); mkdirSync(dir);
+    writeFileSync(path.join(dir, 'SKILL.md'), `---\nname: greeter\ndescription: says hi\n---\nGreet the user warmly.\n`);
+    const db = openDatabase(tempDir, { dataDir: tempDir });
+    app = express(); app.use(express.json());
+    registerSkillPluginRoutes(app, { db, skillsRoots: [skillsRoot] });
+    const r = await listen(app); server = r.server; port = r.port;
+  });
+  afterEach(() => { server?.close(); closeDatabase(); rmSync(tempDir, { recursive: true, force: true }); });
+
+  it('imports a scanned SKILL.md into the library', async () => {
+    const skills = await listSkills([skillsRoot]);
+    expect(skills.length).toBeGreaterThan(0);
+    const skillId = skills[0]!.id;
+    const res = await fetch(`http://127.0.0.1:${port}/api/skills/import-scan`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ skillId }),
+    });
+    expect(res.status).toBe(201);
+    const out = (await res.json()) as { item: { name: string; sourceKind: string; sourceRef: string }; version: { source: string; version: string } };
+    expect(out.item.name).toBe('greeter');
+    expect(out.item.sourceKind).toBe('scan-file');
+    expect(out.item.sourceRef).toContain('SKILL.md');
+    expect(out.version.source).toBe('scan-import');
+    expect(out.version.version).toBe('0.1.0');
+  });
+
+  it('404s on unknown scan skillId', async () => {
+    const res = await fetch(`http://127.0.0.1:${port}/api/skills/import-scan`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ skillId: 'nope' }),
+    });
+    expect(res.status).toBe(404);
   });
 });
