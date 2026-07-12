@@ -3,13 +3,22 @@ import type { Express } from 'express';
 import { randomUUID } from 'node:crypto';
 import { appendAuditEvent } from './audit.js';
 import { requireWorkspace } from './runtime.js';
+import { runAnalysis } from './analysis-orchestrator.js';
 import {
+  getDesignPlan,
+  getRequirement,
   getRequirementForWorkspace,
+  insertDesignPlan,
   insertRequirement,
+  listDesignPlans,
   listRequirements,
+  nextDesignPlanVersion,
+  supersedePriorDesignPlans,
   transitionRequirement,
   updateRequirementContent,
   type BacklogStatus,
+  type RequirementRow,
+  type DesignPlanRow,
 } from './persistence.js';
 
 type SqliteDb = Database.Database;
@@ -25,14 +34,99 @@ export type AgentRunner = (o: {
 export interface BacklogRouteDeps {
   db: SqliteDb;
   dataDir: string;
-  /** Forwarded to Task 4's /analyze route; unused by CRUD + /pause. */
+  /** Forwarded to /analyze + auto-trigger; unused by CRUD + /pause. */
   agentRunner?: AgentRunner;
+  /**
+   * Pinned agent id for /analyze + auto-trigger. When omitted, runAnalysis
+   * falls back to resolveAgentId (app config → detected CLI). Tests pin this
+   * so /analyze never depends on real agent detection.
+   */
+  agentId?: string;
 }
 
 /**
- * Backlog requirement CRUD + /pause + status transitions. /analyze, /retry,
- * and design-plan GET are wired in Task 4 (after the analysis orchestrator
- * exists); they are intentionally not registered here.
+ * Drive a requirement through the analysis → design-plan transition sequence:
+ * queued_for_analysis → analyzing → design_ready (or → failed on error). On
+ * success, persists a new Design Plan row (next version), supersedes prior
+ * plans, audits analysis_started/analysis_succeeded, and returns the refreshed
+ * requirement + the new design plan. On error, audits analysis_failed with the
+ * message, transitions to failed, and rethrows so the caller can map to its
+ * own response shape. Extracted so /analyze (await) and the POST /backlog
+ * auto-trigger (fire-and-forget) share one transition→run→persist body.
+ *
+ * Pre-condition: the row MUST already be queued_for_analysis when called. The
+ * /analyze route brings queueable statuses (draft/failed/blocked/design_ready)
+ * to queued_for_analysis before calling this; the auto-trigger POST /backlog
+ * already queues before firing.
+ */
+async function analyzeRequirement(
+  deps: BacklogRouteDeps,
+  r: RequirementRow,
+): Promise<{ requirement: RequirementRow; designPlan: DesignPlanRow }> {
+  transitionRequirement(deps.db, r.id, 'analyzing', { from: 'queued_for_analysis' });
+  appendAuditEvent(deps.db, {
+    workspaceId: r.workspaceId,
+    actor: 'system',
+    objectType: 'backlog',
+    objectId: r.id,
+    eventType: 'analysis_started',
+  });
+  try {
+    const { analysisRunId, planJson } = await runAnalysis({
+      db: deps.db,
+      dataDir: deps.dataDir,
+      workspaceId: r.workspaceId,
+      requirement: { id: r.id, workspaceId: r.workspaceId, content: r.content },
+      ...(deps.agentRunner ? { agentRunner: deps.agentRunner } : {}),
+      ...(deps.agentId ? { agentId: deps.agentId } : {}),
+    });
+    const planId = randomUUID();
+    const version = nextDesignPlanVersion(deps.db, r.id);
+    const dp = insertDesignPlan(deps.db, {
+      id: planId,
+      requirementId: r.id,
+      version,
+      scopeJson: JSON.stringify(planJson.scope),
+      dependenciesJson: JSON.stringify(planJson.dependencies),
+      risksJson: JSON.stringify(planJson.risks),
+      acceptanceJson: JSON.stringify(planJson.acceptance),
+      sourceRunId: analysisRunId,
+    });
+    supersedePriorDesignPlans(deps.db, r.id, planId);
+    transitionRequirement(deps.db, r.id, 'design_ready', { from: 'analyzing' });
+    appendAuditEvent(deps.db, {
+      workspaceId: r.workspaceId,
+      actor: 'system',
+      objectType: 'backlog',
+      objectId: r.id,
+      eventType: 'analysis_succeeded',
+      afterState: dp,
+    });
+    const refreshed = getRequirement(deps.db, r.id);
+    if (!refreshed) throw new Error('requirement disappeared mid-analysis');
+    return { requirement: refreshed, designPlan: dp };
+  } catch (err) {
+    const msg = (err as Error).message;
+    try {
+      transitionRequirement(deps.db, r.id, 'failed', { from: 'analyzing' });
+    } catch {
+      /* already terminal (e.g. concurrent retry); leave as-is */
+    }
+    appendAuditEvent(deps.db, {
+      workspaceId: r.workspaceId,
+      actor: 'system',
+      objectType: 'backlog',
+      objectId: r.id,
+      eventType: 'analysis_failed',
+      afterState: msg,
+    });
+    throw err;
+  }
+}
+
+/**
+ * Backlog requirement CRUD + /pause + status transitions, plus /analyze,
+ * /retry, and design-plan GET wired into the analysis orchestrator.
  */
 export function registerBacklogRoutes(app: Express, deps: BacklogRouteDeps): void {
   app.get('/api/workspaces/:workspaceId/backlog', (req, res) => {
@@ -88,7 +182,14 @@ export function registerBacklogRoutes(app: Express, deps: BacklogRouteDeps): voi
       afterState: current,
     });
     res.status(201).json({ requirement: current });
-    // auto-trigger analysis fire-and-forget is wired in Task 4 (after /analyze exists).
+    // auto-trigger: fire-and-forget the analysis sequence so creation returns
+    // immediately. The helper owns transition→run→persist + audit; any failure
+    // is recorded via the analysis_failed audit path it emits on the way out.
+    if (triggerMode === 'auto' && current) {
+      void analyzeRequirement(deps, current).catch(() => {
+        /* logged via audit analysis_failed inside the helper */
+      });
+    }
   });
 
   app.get('/api/workspaces/:workspaceId/backlog/:reqId', (req, res) => {
@@ -165,5 +266,79 @@ export function registerBacklogRoutes(app: Express, deps: BacklogRouteDeps): voi
     }
   });
 
-  // /analyze, /retry, design-plan GET added in Task 4.
+  app.post('/api/workspaces/:workspaceId/backlog/:reqId/analyze', async (req, res) => {
+    if (!requireWorkspace(deps.db, req.params.workspaceId, res)) return;
+    const r = getRequirementForWorkspace(deps.db, req.params.workspaceId, req.params.reqId);
+    if (!r) {
+      res.status(404).json({ error: 'requirement not found' });
+      return;
+    }
+    // Bring any queueable non-terminal status to queued_for_analysis first so a
+    // re-run from design_ready/failed/blocked/draft works in one POST. The
+    // ALLOWED_TRANSITIONS map permits each of these → queued_for_analysis.
+    const queueable: BacklogStatus[] = ['draft', 'failed', 'blocked', 'design_ready'];
+    if (queueable.includes(r.status)) {
+      try {
+        transitionRequirement(deps.db, r.id, 'queued_for_analysis');
+      } catch {
+        /* concurrent transition; the analyzing step below will surface a real error */
+      }
+    }
+    try {
+      const out = await analyzeRequirement(deps, getRequirement(deps.db, r.id)!);
+      res.json(out);
+    } catch (err) {
+      // helper already transitioned to failed + audited analysis_failed
+      res.status(500).json({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/workspaces/:workspaceId/backlog/:reqId/retry', (req, res) => {
+    if (!requireWorkspace(deps.db, req.params.workspaceId, res)) return;
+    const r = getRequirementForWorkspace(deps.db, req.params.workspaceId, req.params.reqId);
+    if (!r) {
+      res.status(404).json({ error: 'requirement not found' });
+      return;
+    }
+    // Re-queue: failed/blocked/design_ready → queued_for_analysis. The client
+    // then POSTs /analyze to actually run. (ALLOWED_TRANSITIONS permits each.)
+    try {
+      transitionRequirement(deps.db, r.id, 'queued_for_analysis');
+    } catch (e) {
+      res.status(400).json({ error: (e as Error).message });
+      return;
+    }
+    appendAuditEvent(deps.db, {
+      workspaceId: r.workspaceId,
+      actor: 'local',
+      objectType: 'backlog',
+      objectId: r.id,
+      eventType: 'backlog_transitioned',
+      beforeState: r.status,
+      afterState: 'queued_for_analysis',
+    });
+    res.json({ requirement: getRequirement(deps.db, r.id)! });
+  });
+
+  app.get('/api/workspaces/:workspaceId/backlog/:reqId/design-plans', (req, res) => {
+    if (!requireWorkspace(deps.db, req.params.workspaceId, res)) return;
+    // requirement-scoped: 404 if the requirement itself is unknown so a stale
+    // client doesn't read plans belonging to a different requirement id.
+    const r = getRequirementForWorkspace(deps.db, req.params.workspaceId, req.params.reqId);
+    if (!r) {
+      res.status(404).json({ error: 'requirement not found' });
+      return;
+    }
+    res.json({ designPlans: listDesignPlans(deps.db, r.id) });
+  });
+
+  app.get('/api/workspaces/:workspaceId/design-plans/:planId', (req, res) => {
+    if (!requireWorkspace(deps.db, req.params.workspaceId, res)) return;
+    const dp = getDesignPlan(deps.db, req.params.planId);
+    if (!dp) {
+      res.status(404).json({ error: 'design plan not found' });
+      return;
+    }
+    res.json({ designPlan: dp });
+  });
 }

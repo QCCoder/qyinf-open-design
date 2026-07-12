@@ -29,3 +29,7 @@ export interface UpdateRequirementRequest { content?: string; priority?: string;
 export interface AnalyzeRequirementResponse { requirement: BacklogRequirement; designPlan: DesignPlan; }
 // GET /api/workspaces/:ws/backlog/:req/design-plans
 export interface ListDesignPlansResponse { designPlans: DesignPlan[]; }
+// GET /api/workspaces/:ws/design-plans/:planId
+export interface GetDesignPlanResponse { designPlan: DesignPlan; }
+// POST /api/workspaces/:ws/backlog/:req/retry → re-queue, client then POSTs /analyze
+export interface RetryRequirementResponse { requirement: BacklogRequirement; }
