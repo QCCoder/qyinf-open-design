@@ -36,7 +36,13 @@ export type Route =
       fileName: string | null;
     }
   | { kind: 'marketplace' }
-  | { kind: 'marketplace-detail'; pluginId: string };
+  | { kind: 'marketplace-detail'; pluginId: string }
+  | { kind: 'workspaces' }
+  | {
+      kind: 'workspace';
+      workspaceId: string;
+      view: 'overview' | 'backlog' | 'skills' | 'repos';
+    };
 
 export function parseRoute(pathname: string): Route {
   const parts = pathname.replace(/\/+$/, '').split('/').filter(Boolean);
@@ -102,6 +108,24 @@ export function parseRoute(pathname: string): Route {
     }
     return { kind: 'marketplace' };
   }
+  // Loop workspaces — top-level deep links so the browser back/forward
+  // buttons and sharing work the same way as projects/design-systems.
+  //   /workspaces            → catalog (WorkspacesView)
+  //   /workspaces/<id>       → workspace overview
+  //   /workspaces/<id>/<view>→ backlog | skills | repos (default overview)
+  if (parts[0] === 'workspaces') {
+    if (!parts[1]) return { kind: 'workspaces' };
+    const rawView = parts[2];
+    const view: 'overview' | 'backlog' | 'skills' | 'repos' =
+      rawView === 'backlog' || rawView === 'skills' || rawView === 'repos'
+        ? rawView
+        : 'overview';
+    return {
+      kind: 'workspace',
+      workspaceId: decodeURIComponent(parts[1]),
+      view,
+    };
+  }
   return { kind: 'home', view: 'home' };
 }
 
@@ -117,6 +141,10 @@ export function buildPath(route: Route): string {
   }
   if (route.kind === 'marketplace') return '/marketplace';
   if (route.kind === 'marketplace-detail') return `/marketplace/${encodeURIComponent(route.pluginId)}`;
+  if (route.kind === 'workspaces') return '/workspaces';
+  if (route.kind === 'workspace') {
+    return `/workspaces/${encodeURIComponent(route.workspaceId)}/${route.view}`;
+  }
   if (route.kind === 'design-system-create') return '/design-systems/create';
   if (route.kind === 'design-system-detail') {
     return `/design-systems/${encodeURIComponent(route.designSystemId)}`;
