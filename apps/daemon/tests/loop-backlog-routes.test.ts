@@ -3,13 +3,16 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type Database from 'better-sqlite3';
 import { closeDatabase, openDatabase } from '../src/db.js';
 import { registerBacklogRoutes } from '../src/loop/backlog-routes.js';
+import { listAuditEvents } from '../src/loop/audit.js';
 import { insertWorkspace } from '../src/loop/persistence.js';
 import type { CreateRequirementResponse, ListRequirementsResponse } from '@open-design/contracts';
 
 describe('loop backlog routes (CRUD + pause)', () => {
   let tempDir: string;
+  let db: Database.Database;
   let app: express.Express;
   let port = 0;
   let server: ReturnType<express.Express['listen']> | undefined;
@@ -28,7 +31,7 @@ describe('loop backlog routes (CRUD + pause)', () => {
 
   beforeEach(async () => {
     tempDir = mkdtempSync(path.join(os.tmpdir(), 'od-loop-bl-routes-'));
-    const db = openDatabase(tempDir, { dataDir: tempDir });
+    db = openDatabase(tempDir, { dataDir: tempDir });
     wsId = insertWorkspace(db, { name: 'W', storagePath: 'w' }).id;
     app = express();
     app.use(express.json());
@@ -53,6 +56,17 @@ describe('loop backlog routes (CRUD + pause)', () => {
     ).json()) as CreateRequirementResponse;
     expect(created.requirement.status).toBe('queued_for_analysis');
     expect(created.requirement.content).toBe('do X');
+    // audit afterState must reflect the post-transition status, not the stale draft row.
+    // listAuditEvents returns afterState as a JSON string (no parse-on-read), so parse here.
+    const createdEvents = listAuditEvents(db, wsId, {
+      objectType: 'backlog',
+      eventType: 'backlog_created',
+    });
+    expect(createdEvents).toHaveLength(1);
+    const ev = createdEvents[0];
+    if (!ev) throw new Error('expected a backlog_created audit event');
+    const afterState = JSON.parse(String(ev.afterState)) as { status: string };
+    expect(afterState.status).toBe('queued_for_analysis');
     const list = (await (
       await fetch(`http://127.0.0.1:${port}/api/workspaces/${wsId}/backlog`)
     ).json()) as ListRequirementsResponse;

@@ -57,7 +57,7 @@ export function registerBacklogRoutes(app: Express, deps: BacklogRouteDeps): voi
     const idempotencyKey =
       typeof req.body?.idempotencyKey === 'string' ? req.body.idempotencyKey : null;
     const id = randomUUID();
-    const r = insertRequirement(deps.db, {
+    insertRequirement(deps.db, {
       id,
       workspaceId: ws.id,
       content,
@@ -75,15 +75,19 @@ export function registerBacklogRoutes(app: Express, deps: BacklogRouteDeps): voi
         /* race or already-transitioned; leave at current status */
       }
     }
+    // re-fetch AFTER any auto-trigger transition so the audit afterState (and
+    // the 201 body) reflect the real current status, not the pre-transition
+    // draft row returned by insertRequirement.
+    const current = getRequirementForWorkspace(deps.db, ws.id, id);
     appendAuditEvent(deps.db, {
       workspaceId: ws.id,
       actor: 'local',
       objectType: 'backlog',
       objectId: id,
       eventType: 'backlog_created',
-      afterState: r,
+      afterState: current,
     });
-    res.status(201).json({ requirement: getRequirementForWorkspace(deps.db, ws.id, id) });
+    res.status(201).json({ requirement: current });
     // auto-trigger analysis fire-and-forget is wired in Task 4 (after /analyze exists).
   });
 
@@ -104,6 +108,26 @@ export function registerBacklogRoutes(app: Express, deps: BacklogRouteDeps): voi
       res.status(404).json({ error: 'requirement not found' });
       return;
     }
+    // attempt the status transition FIRST so a request with valid content +
+    // invalid status returns 400 without leaving content edits half-applied.
+    if (typeof req.body?.status === 'string') {
+      try {
+        const updated = transitionRequirement(deps.db, r.id, req.body.status as BacklogStatus);
+        appendAuditEvent(deps.db, {
+          workspaceId: r.workspaceId,
+          actor: 'local',
+          objectType: 'backlog',
+          objectId: r.id,
+          eventType: 'backlog_transitioned',
+          beforeState: r.status,
+          // audit the real post-transition status, not the client-supplied string
+          afterState: updated.status,
+        });
+      } catch (e) {
+        res.status(400).json({ error: (e as Error).message });
+        return;
+      }
+    }
     const patch: { content?: string; priority?: string; triggerMode?: 'auto' | 'manual' } = {};
     if (typeof req.body?.content === 'string' && req.body.content.trim()) {
       patch.content = req.body.content.trim();
@@ -113,23 +137,6 @@ export function registerBacklogRoutes(app: Express, deps: BacklogRouteDeps): voi
       patch.triggerMode = req.body.triggerMode;
     }
     if (Object.keys(patch).length) updateRequirementContent(deps.db, r.id, patch);
-    if (typeof req.body?.status === 'string') {
-      try {
-        transitionRequirement(deps.db, r.id, req.body.status as BacklogStatus);
-        appendAuditEvent(deps.db, {
-          workspaceId: r.workspaceId,
-          actor: 'local',
-          objectType: 'backlog',
-          objectId: r.id,
-          eventType: 'backlog_transitioned',
-          beforeState: r.status,
-          afterState: req.body.status,
-        });
-      } catch (e) {
-        res.status(400).json({ error: (e as Error).message });
-        return;
-      }
-    }
     res.json({ requirement: getRequirementForWorkspace(deps.db, r.workspaceId, r.id) });
   });
 
