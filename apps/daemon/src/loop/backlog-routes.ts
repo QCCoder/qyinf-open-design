@@ -23,6 +23,25 @@ import {
 
 type SqliteDb = Database.Database;
 
+/**
+ * Statuses a client may transition to via PATCH /backlog/:req. These are the
+ * manually-initiated transitions (queue a draft, send back to draft, close).
+ * Every system-driven transition (analyzing, design_ready, failed, blocked,
+ * approved_for_execution, executing, delivered) MUST be reached through its
+ * privileged route (/analyze, /retry, the Review Gate, …) — never via PATCH.
+ *
+ * This allowlist exists because `design_ready`'s ALLOWED_TRANSITIONS row now
+ * includes `approved_for_execution` (the Review Gate needs it). Without this
+ * guard, `PATCH {"status":"approved_for_execution"}` on a design_ready
+ * requirement would reach Phase 1's terminal state with no approval record,
+ * no review, and no review_decided audit — bypassing the Review Gate.
+ */
+const CLIENT_SETTABLE_STATUSES = new Set<BacklogStatus>([
+  'queued_for_analysis',
+  'draft',
+  'closed',
+]);
+
 export type AgentRunner = (o: {
   agentId: string;
   systemPrompt: string;
@@ -212,8 +231,20 @@ export function registerBacklogRoutes(app: Express, deps: BacklogRouteDeps): voi
     // attempt the status transition FIRST so a request with valid content +
     // invalid status returns 400 without leaving content edits half-applied.
     if (typeof req.body?.status === 'string') {
+      const requested = req.body.status as BacklogStatus;
+      // Gate: only manually-initiated transitions are reachable via PATCH.
+      // System-driven states (analyzing/design_ready/approved_for_execution/
+      // executing/delivered/…) have their own privileged routes. Rejecting
+      // here — before transitionRequirement — means a PATCH can NEVER reach
+      // approved_for_execution, which is reserved for the Review Gate route.
+      if (!CLIENT_SETTABLE_STATUSES.has(requested)) {
+        res
+          .status(400)
+          .json({ error: 'status not settable via PATCH; use /analyze, /review, etc.' });
+        return;
+      }
       try {
-        const updated = transitionRequirement(deps.db, r.id, req.body.status as BacklogStatus);
+        const updated = transitionRequirement(deps.db, r.id, requested);
         appendAuditEvent(deps.db, {
           workspaceId: r.workspaceId,
           actor: 'local',

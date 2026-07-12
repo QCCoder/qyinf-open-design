@@ -115,21 +115,23 @@ export function registerReviewRoutes(app: Express, deps: ReviewRouteDeps): void 
           // from:'design_ready' guards against a concurrent transition racing
           // us between the read above and the write inside the tx.
           transitionRequirement(deps.db, requirement.id, reqStatus, { from: 'design_ready' });
+          // Audit inside the tx so review_decided commits atomically with the
+          // approval record, plan flip, and requirement transition. A partial
+          // failure rolls the audit back too — no orphaned decision marker.
+          appendAuditEvent(deps.db, {
+            workspaceId: ws.id,
+            actor: 'local',
+            objectType: 'design_plan',
+            objectId: plan.id,
+            eventType: 'review_decided',
+            afterState: { decision, requirementStatus: reqStatus },
+          });
           return rec;
         })();
       } catch (err) {
         res.status(500).json({ error: (err as Error).message });
         return;
       }
-
-      appendAuditEvent(deps.db, {
-        workspaceId: ws.id,
-        actor: 'local',
-        objectType: 'design_plan',
-        objectId: plan.id,
-        eventType: 'review_decided',
-        afterState: { decision, requirementStatus: reqStatus },
-      });
 
       const refreshedReq = getRequirement(deps.db, requirement.id);
       const refreshedPlan = getDesignPlan(deps.db, plan.id);

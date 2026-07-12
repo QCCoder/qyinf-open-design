@@ -6,6 +6,7 @@ import path from 'node:path';
 import type Database from 'better-sqlite3';
 import { closeDatabase, openDatabase } from '../src/db.js';
 import { registerReviewRoutes } from '../src/loop/review-routes.js';
+import { registerBacklogRoutes, type AgentRunner } from '../src/loop/backlog-routes.js';
 import { listAuditEvents } from '../src/loop/audit.js';
 import {
   insertWorkspace,
@@ -15,6 +16,7 @@ import {
   transitionRequirement,
   setDesignPlanStatus,
   listApprovalRecords,
+  getDesignPlan,
 } from '../src/loop/persistence.js';
 import type {
   ListApprovalsResponse,
@@ -252,5 +254,142 @@ describe('loop review routes', () => {
         )
       ).status,
     ).toBe(404);
+  });
+});
+
+describe('loop review gate (PATCH bypass regression)', () => {
+  // Registers BOTH the backlog CRUD/PATCH routes AND the Review Gate routes so
+  // we can prove the gate cannot be bypassed via PATCH status, while the
+  // privileged review route still reaches approved_for_execution.
+  let tempDir: string;
+  let db: Database.Database;
+  let app: express.Express;
+  let port = 0;
+  let server: ReturnType<express.Express['listen']> | undefined;
+  let wsId: string;
+
+  async function listen(a: express.Express) {
+    const s = a.listen(0, '127.0.0.1');
+    await new Promise<void>((res, rej) => {
+      s.once('listening', res);
+      s.once('error', rej);
+    });
+    const ad = s.address();
+    if (!ad || typeof ad === 'string') throw new Error('no port');
+    return { server: s, port: ad.port };
+  }
+
+  /** Build workspace → requirement → analysis_run → design_plan via the store,
+   *  transitioning the requirement draft→queued_for_analysis→analyzing→
+   *  design_ready so the plan is reviewable. Returns fresh ids each call. */
+  function buildReviewablePlan(workspaceId = wsId): { reqId: string; planId: string } {
+    const suffix = Math.random().toString(36).slice(2, 8);
+    const req = insertRequirement(db, {
+      id: `r-${suffix}`,
+      workspaceId,
+      content: 'gate me',
+      source: 'manual',
+      priority: 'normal',
+      triggerMode: 'manual',
+    });
+    insertAnalysisRun(db, {
+      id: `ar-${suffix}`,
+      workspaceId,
+      requirementId: req.id,
+      agentId: 'claude',
+      status: 'succeeded',
+      rawText: '{}',
+    });
+    const plan = insertDesignPlan(db, {
+      id: `dp-${suffix}`,
+      requirementId: req.id,
+      version: 1,
+      scopeJson: '{}',
+      dependenciesJson: '[]',
+      risksJson: '[]',
+      acceptanceJson: '{}',
+      sourceRunId: null,
+    });
+    transitionRequirement(db, req.id, 'queued_for_analysis', { from: 'draft' });
+    transitionRequirement(db, req.id, 'analyzing', { from: 'queued_for_analysis' });
+    transitionRequirement(db, req.id, 'design_ready', { from: 'analyzing' });
+    return { reqId: req.id, planId: plan.id };
+  }
+
+  async function patchStatus(reqId: string, status: string) {
+    return fetch(`http://127.0.0.1:${port}/api/workspaces/${wsId}/backlog/${reqId}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+  }
+
+  beforeEach(async () => {
+    tempDir = mkdtempSync(path.join(os.tmpdir(), 'od-loop-review-gate-'));
+    db = openDatabase(tempDir, { dataDir: tempDir });
+    wsId = insertWorkspace(db, { name: 'W', storagePath: 'w' }).id;
+    app = express();
+    app.use(express.json());
+    // Unused runner — the gate tests never drive /analyze; a throwing runner
+    // makes any accidental analysis attempt loud rather than silent.
+    const boom: AgentRunner = async () => {
+      throw new Error('analysis must not run in gate tests');
+    };
+    registerBacklogRoutes(app, { db, dataDir: tempDir, agentRunner: boom, agentId: 'claude' });
+    registerReviewRoutes(app, { db });
+    const r = await listen(app);
+    server = r.server;
+    port = r.port;
+  });
+  afterEach(() => {
+    server?.close();
+    closeDatabase();
+    rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  it('PATCH status=approved_for_execution → 400; requirement stays design_ready; no approval record; plan stays draft', async () => {
+    const { reqId, planId } = buildReviewablePlan();
+    const res = await patchStatus(reqId, 'approved_for_execution');
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toBe('status not settable via PATCH; use /analyze, /review, etc.');
+
+    // requirement STILL design_ready (no state mutation).
+    const getRes = await fetch(`http://127.0.0.1:${port}/api/workspaces/${wsId}/backlog/${reqId}`);
+    const getBody = (await getRes.json()) as ReviewDesignPlanResponse;
+    expect(getBody.requirement.status).toBe('design_ready');
+
+    // NO approval record was created; the design plan is still draft.
+    expect(listApprovalRecords(db, planId)).toHaveLength(0);
+    const plan = getDesignPlan(db, planId);
+    expect(plan?.planStatus).toBe('draft');
+  });
+
+  it('PATCH system-only transitions (analyzing, design_ready) → 400', async () => {
+    const { reqId, planId } = buildReviewablePlan();
+    for (const status of ['analyzing', 'design_ready'] as const) {
+      const res = await patchStatus(reqId, status);
+      expect(res.status).toBe(400);
+    }
+    // nothing mutated.
+    expect(getDesignPlan(db, planId)?.planStatus).toBe('draft');
+    expect(listApprovalRecords(db, planId)).toHaveLength(0);
+  });
+
+  it('Review Gate route still reaches approved_for_execution (privileged path intact)', async () => {
+    const { planId } = buildReviewablePlan();
+    const res = await fetch(
+      `http://127.0.0.1:${port}/api/workspaces/${wsId}/design-plans/${planId}/review`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ decision: 'approve' }),
+      },
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as ReviewDesignPlanResponse;
+    expect(body.requirement.status).toBe('approved_for_execution');
+    expect(body.designPlan.planStatus).toBe('approved');
+    expect(listApprovalRecords(db, planId)).toHaveLength(1);
   });
 });
