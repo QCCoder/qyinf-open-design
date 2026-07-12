@@ -89,6 +89,49 @@ export function migrateLoop(db: SqliteDb): void {
     );
     CREATE UNIQUE INDEX IF NOT EXISTS idx_skill_install_ws_item
       ON workspace_skill_installations (workspace_id, library_item_id);
+
+    CREATE TABLE IF NOT EXISTS backlog_requirements (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL,
+      content TEXT NOT NULL,
+      source TEXT,
+      priority TEXT,
+      trigger_mode TEXT NOT NULL DEFAULT 'manual',   -- auto | manual
+      status TEXT NOT NULL DEFAULT 'draft',
+      idempotency_key TEXT,
+      closed_at INTEGER,
+      closed_reason TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_backlog_workspace ON backlog_requirements (workspace_id);
+
+    CREATE TABLE IF NOT EXISTS analysis_runs (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL,
+      requirement_id TEXT NOT NULL,
+      agent_id TEXT,
+      status TEXT NOT NULL,             -- running | succeeded | failed
+      raw_text TEXT,
+      error_message TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS design_plans (
+      id TEXT PRIMARY KEY,
+      requirement_id TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      scope_json TEXT NOT NULL,
+      dependencies_json TEXT NOT NULL,
+      risks_json TEXT NOT NULL,
+      acceptance_json TEXT NOT NULL,
+      source_run_id TEXT,
+      plan_status TEXT NOT NULL DEFAULT 'draft',   -- draft|superseded|approved|rejected|changes_requested
+      created_at INTEGER NOT NULL,
+      UNIQUE(requirement_id, version)
+    );
+    CREATE INDEX IF NOT EXISTS idx_design_plans_requirement ON design_plans (requirement_id);
   `);
 }
 
@@ -316,4 +359,253 @@ export function updateInstallation(db: SqliteDb, id: string, patch: { enabled?: 
 }
 export function deleteInstallation(db: SqliteDb, id: string): void {
   db.prepare(`DELETE FROM workspace_skill_installations WHERE id = ?`).run(id);
+}
+
+// ---------- backlog requirements / analysis runs / design plans ----------
+
+export type BacklogStatus =
+  | 'draft'
+  | 'queued_for_analysis'
+  | 'analyzing'
+  | 'design_ready'
+  | 'failed'
+  | 'blocked'
+  | 'approved_for_execution'
+  | 'executing'
+  | 'delivered'
+  | 'closed';
+
+const ALLOWED_TRANSITIONS: Record<BacklogStatus, readonly BacklogStatus[]> = {
+  draft: ['queued_for_analysis', 'closed'],
+  queued_for_analysis: ['analyzing', 'draft', 'closed'],
+  analyzing: ['design_ready', 'failed', 'blocked', 'closed'],
+  design_ready: ['queued_for_analysis', 'closed'],
+  failed: ['queued_for_analysis', 'closed'],
+  blocked: ['queued_for_analysis', 'closed'],
+  approved_for_execution: ['executing', 'closed'],
+  executing: ['delivered', 'failed', 'blocked', 'closed'],
+  delivered: ['closed'],
+  closed: [],
+};
+
+export interface RequirementRow {
+  id: string;
+  workspaceId: string;
+  content: string;
+  source: string | null;
+  priority: string | null;
+  triggerMode: 'auto' | 'manual';
+  status: BacklogStatus;
+  idempotencyKey: string | null;
+  closedAt: number | null;
+  closedReason: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface AnalysisRunRow {
+  id: string;
+  workspaceId: string;
+  requirementId: string;
+  agentId: string | null;
+  status: 'running' | 'succeeded' | 'failed';
+  rawText: string | null;
+  errorMessage: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface DesignPlanRow {
+  id: string;
+  requirementId: string;
+  version: number;
+  scopeJson: string;
+  dependenciesJson: string;
+  risksJson: string;
+  acceptanceJson: string;
+  sourceRunId: string | null;
+  planStatus: 'draft' | 'superseded' | 'approved' | 'rejected' | 'changes_requested';
+  createdAt: number;
+}
+
+const REQ_COLS = `id, workspace_id AS workspaceId, content, source, priority,
+  trigger_mode AS triggerMode, status, idempotency_key AS idempotencyKey,
+  closed_at AS closedAt, closed_reason AS closedReason,
+  created_at AS createdAt, updated_at AS updatedAt`;
+const AR_COLS = `id, workspace_id AS workspaceId, requirement_id AS requirementId,
+  agent_id AS agentId, status, raw_text AS rawText, error_message AS errorMessage,
+  created_at AS createdAt, updated_at AS updatedAt`;
+const DP_COLS = `id, requirement_id AS requirementId, version, scope_json AS scopeJson,
+  dependencies_json AS dependenciesJson, risks_json AS risksJson,
+  acceptance_json AS acceptanceJson, source_run_id AS sourceRunId,
+  plan_status AS planStatus, created_at AS createdAt`;
+
+export function insertRequirement(
+  db: SqliteDb,
+  input: { id: string; workspaceId: string; content: string; source: string | null; priority: string | null; triggerMode: 'auto' | 'manual'; idempotencyKey?: string | null },
+): RequirementRow {
+  const now = Date.now();
+  db.prepare(
+    `INSERT INTO backlog_requirements
+      (id, workspace_id, content, source, priority, trigger_mode, status, idempotency_key, closed_at, closed_reason, created_at, updated_at)
+     VALUES (@id, @workspace_id, @content, @source, @priority, @trigger_mode, 'draft', @idempotency_key, NULL, NULL, @now, @now)`,
+  ).run({
+    id: input.id,
+    workspace_id: input.workspaceId,
+    content: input.content,
+    source: input.source,
+    priority: input.priority,
+    trigger_mode: input.triggerMode,
+    idempotency_key: input.idempotencyKey ?? null,
+    now,
+  });
+  return getRequirement(db, input.id)!;
+}
+
+export function listRequirements(db: SqliteDb, workspaceId: string): RequirementRow[] {
+  return db
+    .prepare(`SELECT ${REQ_COLS} FROM backlog_requirements WHERE workspace_id = ? ORDER BY created_at ASC, id ASC`)
+    .all(workspaceId) as RequirementRow[];
+}
+
+export function getRequirement(db: SqliteDb, id: string): RequirementRow | null {
+  return (db.prepare(`SELECT ${REQ_COLS} FROM backlog_requirements WHERE id = ?`).get(id) as RequirementRow | undefined) ?? null;
+}
+
+export function getRequirementForWorkspace(db: SqliteDb, workspaceId: string, id: string): RequirementRow | null {
+  return (db
+    .prepare(`SELECT ${REQ_COLS} FROM backlog_requirements WHERE id = ? AND workspace_id = ?`)
+    .get(id, workspaceId) as RequirementRow | undefined) ?? null;
+}
+
+export function updateRequirementStatus(db: SqliteDb, id: string, status: BacklogStatus): void {
+  db.prepare(`UPDATE backlog_requirements SET status = ?, updated_at = ? WHERE id = ?`).run(status, Date.now(), id);
+}
+
+export function setRequirementClosed(db: SqliteDb, id: string, reason: string | null): void {
+  db.prepare(
+    `UPDATE backlog_requirements SET status = 'closed', closed_at = ?, closed_reason = ?, updated_at = ? WHERE id = ?`,
+  ).run(Date.now(), reason, Date.now(), id);
+}
+
+export function updateRequirementContent(
+  db: SqliteDb,
+  id: string,
+  patch: { content?: string; priority?: string | null; triggerMode?: 'auto' | 'manual' },
+): void {
+  const sets: string[] = ['updated_at = ?']; const vals: unknown[] = [Date.now()];
+  if (patch.content !== undefined) { sets.push('content = ?'); vals.push(patch.content); }
+  if (patch.priority !== undefined) { sets.push('priority = ?'); vals.push(patch.priority); }
+  if (patch.triggerMode !== undefined) { sets.push('trigger_mode = ?'); vals.push(patch.triggerMode); }
+  db.prepare(`UPDATE backlog_requirements SET ${sets.join(', ')} WHERE id = ?`).run(...vals, id);
+}
+
+export function transitionRequirement(
+  db: SqliteDb,
+  id: string,
+  to: BacklogStatus,
+  opts: { from?: BacklogStatus } = {},
+): RequirementRow {
+  const row = getRequirement(db, id);
+  if (!row) throw new Error('requirement not found');
+  const from = row.status as BacklogStatus;
+  if (opts.from && opts.from !== from) throw new Error(`expected status ${opts.from}, was ${from}`);
+  const allowed = ALLOWED_TRANSITIONS[from] ?? [];
+  if (!allowed.includes(to)) throw new Error(`invalid transition ${from} -> ${to}`);
+  updateRequirementStatus(db, id, to);
+  return getRequirement(db, id)!;
+}
+
+export function insertAnalysisRun(
+  db: SqliteDb,
+  input: { id: string; workspaceId: string; requirementId: string; agentId: string | null; status: 'running' | 'succeeded' | 'failed'; rawText: string | null; errorMessage?: string | null },
+): AnalysisRunRow {
+  const now = Date.now();
+  db.prepare(
+    `INSERT INTO analysis_runs
+      (id, workspace_id, requirement_id, agent_id, status, raw_text, error_message, created_at, updated_at)
+     VALUES (@id, @workspace_id, @requirement_id, @agent_id, @status, @raw_text, @error_message, @now, @now)`,
+  ).run({
+    id: input.id,
+    workspace_id: input.workspaceId,
+    requirement_id: input.requirementId,
+    agent_id: input.agentId,
+    status: input.status,
+    raw_text: input.rawText,
+    error_message: input.errorMessage ?? null,
+    now,
+  });
+  return (db.prepare(`SELECT ${AR_COLS} FROM analysis_runs WHERE id = ?`).get(input.id) as AnalysisRunRow | undefined)!;
+}
+
+export function setAnalysisRunStatus(
+  db: SqliteDb,
+  id: string,
+  status: 'running' | 'succeeded' | 'failed',
+  patch: { rawText?: string | null; errorMessage?: string | null } = {},
+): void {
+  const sets: string[] = ['status = ?', 'updated_at = ?']; const vals: unknown[] = [status, Date.now()];
+  if (patch.rawText !== undefined) { sets.push('raw_text = ?'); vals.push(patch.rawText); }
+  if (patch.errorMessage !== undefined) { sets.push('error_message = ?'); vals.push(patch.errorMessage); }
+  db.prepare(`UPDATE analysis_runs SET ${sets.join(', ')} WHERE id = ?`).run(...vals, id);
+}
+
+export function insertDesignPlan(
+  db: SqliteDb,
+  input: { id: string; requirementId: string; version: number; scopeJson: string; dependenciesJson: string; risksJson: string; acceptanceJson: string; sourceRunId: string | null },
+): DesignPlanRow {
+  const createdAt = Date.now();
+  db.prepare(
+    `INSERT INTO design_plans
+      (id, requirement_id, version, scope_json, dependencies_json, risks_json, acceptance_json, source_run_id, plan_status, created_at)
+     VALUES (@id, @requirement_id, @version, @scope_json, @dependencies_json, @risks_json, @acceptance_json, @source_run_id, 'draft', @created_at)`,
+  ).run({
+    id: input.id,
+    requirement_id: input.requirementId,
+    version: input.version,
+    scope_json: input.scopeJson,
+    dependencies_json: input.dependenciesJson,
+    risks_json: input.risksJson,
+    acceptance_json: input.acceptanceJson,
+    source_run_id: input.sourceRunId,
+    created_at: createdAt,
+  });
+  return getDesignPlan(db, input.id)!;
+}
+
+export function listDesignPlans(db: SqliteDb, requirementId: string): DesignPlanRow[] {
+  return db
+    .prepare(`SELECT ${DP_COLS} FROM design_plans WHERE requirement_id = ? ORDER BY version ASC, id ASC`)
+    .all(requirementId) as DesignPlanRow[];
+}
+
+export function getDesignPlan(db: SqliteDb, id: string): DesignPlanRow | null {
+  return (db.prepare(`SELECT ${DP_COLS} FROM design_plans WHERE id = ?`).get(id) as DesignPlanRow | undefined) ?? null;
+}
+
+export function getDesignPlanForRequirement(db: SqliteDb, requirementId: string, id: string): DesignPlanRow | null {
+  return (db
+    .prepare(`SELECT ${DP_COLS} FROM design_plans WHERE id = ? AND requirement_id = ?`)
+    .get(id, requirementId) as DesignPlanRow | undefined) ?? null;
+}
+
+export function setDesignPlanStatus(
+  db: SqliteDb,
+  id: string,
+  status: 'draft' | 'superseded' | 'approved' | 'rejected' | 'changes_requested',
+): void {
+  db.prepare(`UPDATE design_plans SET plan_status = ? WHERE id = ?`).run(status, id);
+}
+
+export function nextDesignPlanVersion(db: SqliteDb, requirementId: string): number {
+  const row = db
+    .prepare(`SELECT MAX(version) AS maxVersion FROM design_plans WHERE requirement_id = ?`)
+    .get(requirementId) as { maxVersion: number | null } | undefined;
+  return (row?.maxVersion ?? 0) + 1;
+}
+
+export function supersedePriorDesignPlans(db: SqliteDb, requirementId: string, exceptId: string): void {
+  db.prepare(
+    `UPDATE design_plans SET plan_status = 'superseded' WHERE requirement_id = ? AND id != ?`,
+  ).run(requirementId, exceptId);
 }
