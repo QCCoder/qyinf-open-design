@@ -16,9 +16,9 @@ describe('router /marketplace', () => {
     });
   });
 
-  it('parses /plugins as the entry-shell plugins tab', () => {
-    expect(parseRoute('/plugins')).toEqual({ kind: 'home', view: 'plugins' });
-    expect(parseRoute('/plugins/')).toEqual({ kind: 'home', view: 'plugins' });
+  it('routes the old first-layer /plugins entry back to home', () => {
+    expect(parseRoute('/plugins')).toEqual({ kind: 'home', view: 'home' });
+    expect(parseRoute('/plugins/')).toEqual({ kind: 'home', view: 'home' });
   });
 
   it('parses /plugins/<pluginId> as the same detail route (alias)', () => {
@@ -54,16 +54,16 @@ describe('router entry sub-views', () => {
     expect(parseRoute('/projects/')).toEqual({ kind: 'home', view: 'projects' });
   });
 
-  it('parses /design-systems as the design-systems entry view', () => {
-    expect(parseRoute('/design-systems')).toEqual({ kind: 'home', view: 'design-systems' });
+  it('routes /design-systems back to home as an old first-layer entry', () => {
+    expect(parseRoute('/design-systems')).toEqual({ kind: 'home', view: 'home' });
   });
 
-  it('parses /automations as the automations entry view', () => {
-    expect(parseRoute('/automations')).toEqual({ kind: 'home', view: 'tasks' });
+  it('routes /automations back to home as an old first-layer entry', () => {
+    expect(parseRoute('/automations')).toEqual({ kind: 'home', view: 'home' });
   });
 
-  it('keeps /tasks as an alias for older links', () => {
-    expect(parseRoute('/tasks')).toEqual({ kind: 'home', view: 'tasks' });
+  it('routes the old /tasks alias back to home', () => {
+    expect(parseRoute('/tasks')).toEqual({ kind: 'home', view: 'home' });
   });
 
   it('still parses /projects/<id> as a project detail route', () => {
@@ -78,19 +78,14 @@ describe('router entry sub-views', () => {
   it('round-trips entry sub-views through buildPath', () => {
     for (const route of [
       { kind: 'home', view: 'home' } as Route,
-      { kind: 'home', view: 'onboarding' } as Route,
       { kind: 'home', view: 'projects' } as Route,
-      { kind: 'home', view: 'tasks' } as Route,
-      { kind: 'home', view: 'plugins' } as Route,
-      { kind: 'home', view: 'design-systems' } as Route,
-      { kind: 'home', view: 'integrations' } as Route,
     ]) {
       expect(parseRoute(buildPath(route))).toEqual(route);
     }
   });
 
-  it('parses /onboarding as the global onboarding panel', () => {
-    expect(parseRoute('/onboarding')).toEqual({ kind: 'home', view: 'onboarding' });
+  it('routes /onboarding back to home as an old first-layer entry', () => {
+    expect(parseRoute('/onboarding')).toEqual({ kind: 'home', view: 'home' });
     expect(buildPath({ kind: 'home', view: 'onboarding' })).toBe('/onboarding');
   });
 });

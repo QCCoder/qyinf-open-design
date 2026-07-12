@@ -951,14 +951,11 @@ function AppInner() {
         latestPersistedConfigRef.current = next;
         setConfig(next);
 
-        // Route first-run users through the global onboarding panel.
-        // The onboarding panel and the privacy banner have independent
-        // lifecycles: onboarding keys off `onboardingCompleted`, the
-        // banner keys off `privacyDecisionAt`. They may coexist on the
-        // first launch; the banner sits above the modal layer so it
-        // stays actionable regardless of the active view.
+        // Phase 1 Workbench no longer routes first-run users through the
+        // old global onboarding panel. Keep them on the workspace home; any
+        // missing setup is handled from Settings or local contextual prompts.
         if (!next.onboardingCompleted) {
-          navigate({ kind: 'home', view: 'onboarding' }, { replace: true });
+          navigate({ kind: 'home', view: 'home' }, { replace: true });
         }
         setDaemonConfigLoaded(true);
         // Composio key hydration is part of this same daemon-config

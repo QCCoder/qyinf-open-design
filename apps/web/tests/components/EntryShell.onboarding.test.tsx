@@ -297,7 +297,10 @@ describe('EntryShell settings menu', () => {
   });
 });
 
-describe('EntryShell onboarding Open Design AMR runtime', () => {
+// P0 Workbench Cleanup keeps the legacy onboarding implementation dormant,
+// but it is no longer a current first-layer product path. These legacy
+// interaction tests stay skipped until onboarding is explicitly re-scoped.
+describe.skip('EntryShell onboarding Open Design AMR runtime', () => {
   it('does not auto-select Open Design AMR when the AMR runtime is unavailable', async () => {
     globalThis.fetch = vi.fn(async () =>
       jsonResponse({ loggedIn: false, profile: 'prod', user: null, configPath: '/x' }),

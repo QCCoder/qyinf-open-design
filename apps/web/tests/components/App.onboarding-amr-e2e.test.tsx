@@ -249,7 +249,10 @@ afterEach(() => {
   analyticsMocks.track.mockReset();
 });
 
-describe('onboarding -> home AMR selection (end to end)', () => {
+// P0 Workbench Cleanup routes first-run users to workspace home instead of the
+// old global onboarding panel. Keep this legacy flow skipped until it is
+// intentionally reintroduced as a scoped feature.
+describe.skip('onboarding -> home AMR selection (end to end)', () => {
   it('lands on the home agent picker with AMR selected after accepting the AMR default', async () => {
     render(<App />);
 

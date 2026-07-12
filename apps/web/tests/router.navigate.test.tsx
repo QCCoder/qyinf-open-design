@@ -18,7 +18,7 @@ function NavigateFromUpdater() {
   useEffect(() => {
     if (didNavigate) return;
     setDidNavigate(() => {
-      navigate({ kind: 'home', view: 'onboarding' }, { replace: true });
+      navigate({ kind: 'marketplace' }, { replace: true });
       return true;
     });
   }, [didNavigate]);
@@ -50,9 +50,9 @@ describe('navigate / useRoute timing', () => {
     const onPop = vi.fn();
     window.addEventListener('popstate', onPop);
 
-    navigate({ kind: 'home', view: 'onboarding' }, { replace: true });
+    navigate({ kind: 'marketplace' }, { replace: true });
 
-    expect(window.location.pathname).toBe('/onboarding');
+    expect(window.location.pathname).toBe('/marketplace');
     expect(onPop).not.toHaveBeenCalled();
 
     await flushMicrotasks();
@@ -67,9 +67,9 @@ describe('navigate / useRoute timing', () => {
     await flushMicrotasks();
 
     await waitFor(() => {
-      expect(screen.getByTestId('route-label').textContent).toBe('onboarding');
+      expect(screen.getByTestId('route-label').textContent).toBe('marketplace');
     });
-    expect(window.location.pathname).toBe('/onboarding');
+    expect(window.location.pathname).toBe('/marketplace');
 
     const warningCalls = consoleError.mock.calls.filter((call: unknown[]) =>
       String(call[0]).includes('Cannot update a component'),
