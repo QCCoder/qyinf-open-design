@@ -92,6 +92,15 @@ describe('buildPersistedConfig', () => {
       telemetry: { metrics: false, content: false, artifactManifest: false },
     });
   });
+
+  it('keeps the Workbench phase 1 path out of old onboarding by default', () => {
+    expect(
+      buildPersistedConfig(
+        { ...baseConfig, onboardingCompleted: false },
+        { ...baseConfig, onboardingCompleted: false },
+      ),
+    ).toMatchObject({ onboardingCompleted: true });
+  });
 });
 
 describe('isAutosaveDraftOnlyChange', () => {

@@ -197,7 +197,7 @@ export function buildPersistedConfig(next: AppConfig, current: AppConfig): AppCo
     current.privacyDecisionAt != null && next.privacyDecisionAt == null;
   return {
     ...next,
-    onboardingCompleted: current.onboardingCompleted ? true : next.onboardingCompleted,
+    onboardingCompleted: true,
     ...(stalePrivacySnapshot
       ? {
           installationId: current.installationId,
