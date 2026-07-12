@@ -66,3 +66,52 @@ describe('loop cli', () => {
     expect(events.events.map((e) => e.eventType)).toEqual(['workspace_created']);
   });
 });
+
+describe('loop cli error surfacing', () => {
+  // Builds an express app whose `/api/workspaces` and audit routes return a
+  // non-2xx with `{ error }` BEFORE registerLoopRoutes, simulating a daemon
+  // error. The list/audit CLI branches must surface `payload.error`, not crash
+  // opaquely on `undefined` payload fields.
+  let port = 0;
+  let server: ReturnType<express.Express['listen']> | undefined;
+
+  async function listen(a: express.Express) {
+    const s = a.listen(0, '127.0.0.1');
+    await new Promise<void>((resolve, reject) => {
+      s.once('listening', resolve);
+      s.once('error', reject);
+    });
+    const addr = s.address();
+    if (!addr || typeof addr === 'string') throw new Error('no port');
+    return { server: s, port: addr.port };
+  }
+
+  beforeEach(async () => {
+    const app = express();
+    app.use(express.json());
+    app.get('/api/workspaces', (_req, res) =>
+      res.status(500).json({ error: 'simulated daemon error' }),
+    );
+    app.get('/api/workspaces/:id/audit', (_req, res) =>
+      res.status(500).json({ error: 'simulated daemon error' }),
+    );
+    const r = await listen(app);
+    server = r.server;
+    port = r.port;
+  });
+  afterEach(() => server?.close());
+
+  it('od workspace list surfaces daemon error', async () => {
+    await expect(
+      runWorkspaceCli(['list', '--json'], { daemonUrl: `http://127.0.0.1:${port}` }),
+    ).rejects.toThrow(/simulated daemon error/);
+  });
+
+  it('od audit list surfaces daemon error', async () => {
+    await expect(
+      runAuditCli(['list', '--workspace', 'any-id', '--json'], {
+        daemonUrl: `http://127.0.0.1:${port}`,
+      }),
+    ).rejects.toThrow(/simulated daemon error/);
+  });
+});

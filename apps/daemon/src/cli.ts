@@ -8011,7 +8011,8 @@ export async function runWorkspaceCli(
   }
   // default: list
   const res = await fetch(`${base}/api/workspaces`);
-  const payload = (await res.json()) as ListWorkspacesResponse;
+  const payload = (await res.json()) as ListWorkspacesResponse & { error?: string };
+  if (!res.ok) throw new Error(payload.error ?? `workspace list failed: ${res.status}`);
   if (json) console.log(JSON.stringify(payload));
   else for (const w of payload.workspaces) console.log(`${w.id}\t${w.name}`);
   return payload;
@@ -8033,7 +8034,8 @@ export async function runAuditCli(
   const res = await fetch(
     `${base}/api/workspaces/${encodeURIComponent(workspaceId)}/audit`,
   );
-  const payload = (await res.json()) as ListAuditEventsResponse;
+  const payload = (await res.json()) as ListAuditEventsResponse & { error?: string };
+  if (!res.ok) throw new Error(payload.error ?? `audit list failed: ${res.status}`);
   if (json) console.log(JSON.stringify(payload));
   else
     for (const e of payload.events)
