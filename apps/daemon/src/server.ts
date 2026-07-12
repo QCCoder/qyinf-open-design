@@ -487,6 +487,7 @@ import { registerTerminalRoutes } from './terminal-routes.js';
 import { createTerminalService } from './terminals.js';
 import { registerSocialShareRoutes } from './social-share-routes.js';
 import { registerMemoryRoutes } from './routes/memory.js';
+import { registerLoopRoutes } from './loop/registry.js';
 import { registerStaticResourceRoutes } from './routes/static-resource.js';
 import { registerRoutineRoutes, routineDbRowToContract } from './routes/routine.js';
 import { installRouteRegistrationGuard } from './route-registration-guard.js';
@@ -5506,6 +5507,8 @@ export async function startServer({
     paths: { RUNTIME_DATA_DIR, PROJECT_ROOT, PROJECTS_DIR },
     appConfig: { readAppConfig },
   });
+
+  registerLoopRoutes(app, { db });
 
   app.get('/api/automation-source-packets', async (req, res) => {
     try {
