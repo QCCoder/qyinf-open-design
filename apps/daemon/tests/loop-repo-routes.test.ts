@@ -113,4 +113,23 @@ describe('loop repo routes', () => {
     const list = await (await fetch(`http://127.0.0.1:${port}/api/workspaces/${wsId}/repos`)).json() as ListReposResponse;
     expect(list.repos).toHaveLength(0);
   });
+
+  it('removes a local repo without deleting the user\'s path', async () => {
+    const localSrc = path.join(tempDir, 'usercode'); mkdirSync(localSrc);
+    writeFileSync(path.join(localSrc, 'keep.txt'), 'mine');
+    const { repo } = await (await fetch(`http://127.0.0.1:${port}/api/workspaces/${wsId}/repos`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ kind: 'code', sourceType: 'local', sourceRef: localSrc }),
+    })).json() as BindRepoResponse;
+    expect(repo.localRoot).toBe(localSrc);
+
+    const del = await fetch(`http://127.0.0.1:${port}/api/workspaces/${wsId}/repos/${repo.id}`, { method: 'DELETE' });
+    expect(del.status).toBe(204);
+    // The user's directory must survive the DELETE.
+    expect(existsSync(localSrc)).toBe(true);
+    expect(existsSync(path.join(localSrc, 'keep.txt'))).toBe(true);
+    // The repo row is gone.
+    const list = await (await fetch(`http://127.0.0.1:${port}/api/workspaces/${wsId}/repos`)).json() as ListReposResponse;
+    expect(list.repos).toHaveLength(0);
+  });
 });

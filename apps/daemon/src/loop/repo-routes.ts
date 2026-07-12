@@ -13,7 +13,6 @@ import {
   insertRepo,
   listRepos,
   updateRepoSync,
-  type RepoRow,
 } from './persistence.js';
 import { cloneRepo, managedReposDir, refreshRepo } from './git.js';
 
@@ -22,10 +21,6 @@ type SqliteDb = Database.Database;
 export interface RepoRouteDeps {
   db: SqliteDb;
   dataDir: string;
-}
-
-function rowToBinding(r: RepoRow): RepoRow {
-  return r;
 }
 
 function parseAuthScope(raw: unknown): string | null {
@@ -119,7 +114,8 @@ export function registerRepoRoutes(app: Express, deps: RepoRouteDeps): void {
     const repo = getRepoForWorkspace(deps.db, req.params.workspaceId, req.params.repoId);
     if (!repo) { res.status(404).json({ error: 'repo not found' }); return; }
     // Only delete on-disk contents for managed (git) clones under our managed dir.
-    if (repo.sourceType === 'git' && repo.localRoot.startsWith(managedReposDir(deps.dataDir, repo.workspaceId))) {
+    const managed = managedReposDir(deps.dataDir, repo.workspaceId);
+    if (repo.sourceType === 'git' && (repo.localRoot === managed || repo.localRoot.startsWith(managed + path.sep))) {
       try { fs.rmSync(repo.localRoot, { recursive: true, force: true }); } catch { /* best effort */ }
     }
     deleteRepo(deps.db, repo.id);
