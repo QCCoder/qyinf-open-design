@@ -10,7 +10,12 @@ import { DESIGN_SYSTEMS_USAGE, isDesignSystemsHelpArg } from './design-systems-c
 import { parseDesignSystemRenameArgs } from './design-system-rename-args.js';
 import { runLiveArtifactsToolCli } from './tools-live-artifacts-cli.js';
 import { splitResearchSubcommand } from './research/cli-args.js';
-import { resolveDaemonUrl } from './daemon-url.js';
+import { DEFAULT_DAEMON_URL, resolveDaemonUrl } from './daemon-url.js';
+import type {
+  CreateWorkspaceResponse,
+  ListAuditEventsResponse,
+  ListWorkspacesResponse,
+} from '@open-design/contracts';
 import { requestJsonIpc } from '@open-design/sidecar';
 import { SIDECAR_ENV, SIDECAR_MESSAGES } from '@open-design/sidecar-proto';
 import {
@@ -263,6 +268,8 @@ const SUBCOMMAND_MAP = {
   project: runProject,
   automation: runAutomation,
   automations: runAutomation,
+  workspace: (rest: string[]) => runWorkspaceCli(rest),
+  audit: (rest: string[]) => runAuditCli(rest),
   memory: runMemory,
   run: runRun,
   files: runFiles,
@@ -7955,4 +7962,81 @@ async function runAutomation(args) {
       printAutomationHelp();
       process.exit(2);
   }
+}
+
+// ----- Loop Agent: workspace + audit --------------------------------------
+//
+// Dual-track: these handlers hit the same `/api/workspaces*` and
+// `/api/workspaces/:id/audit` HTTP surface the web UI will use (Slice 1.5).
+// They do NOT touch the DB directly — the daemon HTTP layer is the single
+// source of truth and `packages/contracts` carries the shared DTOs.
+
+/**
+ * Synchronous daemon URL for the Loop CLI handlers' default parameter.
+ *
+ * The full resolver (`resolveDaemonUrl` in ./daemon-url.js) is async because
+ * it performs sidecar IPC + tools-dev discovery, which cannot serve as a
+ * default parameter value. Tests pass `daemonUrl` explicitly; for direct
+ * `od workspace` / `od audit` invocations we fall back to `OD_DAEMON_URL` or
+ * the shared `DEFAULT_DAEMON_URL` constant reused from ./daemon-url.js.
+ */
+function defaultDaemonUrl(): string {
+  return process.env.OD_DAEMON_URL ?? DEFAULT_DAEMON_URL;
+}
+
+/**
+ * `od workspace create --name <n>` / `od workspace list`.
+ * Supports `--json` for machine-readable output (embeddability contract).
+ */
+export async function runWorkspaceCli(
+  rest: string[],
+  opts: { daemonUrl: string } = { daemonUrl: defaultDaemonUrl() },
+): Promise<CreateWorkspaceResponse | ListWorkspacesResponse> {
+  const json = rest.includes('--json');
+  const sub = rest[0];
+  const base = opts.daemonUrl.replace(/\/$/, '');
+  if (sub === 'create') {
+    const nameIdx = rest.indexOf('--name');
+    const name = nameIdx >= 0 ? rest[nameIdx + 1] : undefined;
+    if (!name) throw new Error('od workspace create --name <name> required');
+    const res = await fetch(`${base}/api/workspaces`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+    const raw = (await res.json()) as CreateWorkspaceResponse & { error?: string };
+    if (!res.ok) throw new Error(raw.error ?? `create failed: ${res.status}`);
+    if (json) console.log(JSON.stringify(raw));
+    return raw;
+  }
+  // default: list
+  const res = await fetch(`${base}/api/workspaces`);
+  const payload = (await res.json()) as ListWorkspacesResponse;
+  if (json) console.log(JSON.stringify(payload));
+  else for (const w of payload.workspaces) console.log(`${w.id}\t${w.name}`);
+  return payload;
+}
+
+/**
+ * `od audit list --workspace <id>`. Supports `--json` for machine-readable
+ * output. Mirrors the audit route registered in loop/audit.ts.
+ */
+export async function runAuditCli(
+  rest: string[],
+  opts: { daemonUrl: string } = { daemonUrl: defaultDaemonUrl() },
+): Promise<ListAuditEventsResponse> {
+  const json = rest.includes('--json');
+  const wsIdx = rest.indexOf('--workspace');
+  const workspaceId = wsIdx >= 0 ? rest[wsIdx + 1] : undefined;
+  if (!workspaceId) throw new Error('od audit list --workspace <id> required');
+  const base = opts.daemonUrl.replace(/\/$/, '');
+  const res = await fetch(
+    `${base}/api/workspaces/${encodeURIComponent(workspaceId)}/audit`,
+  );
+  const payload = (await res.json()) as ListAuditEventsResponse;
+  if (json) console.log(JSON.stringify(payload));
+  else
+    for (const e of payload.events)
+      console.log(`${e.createdAt}\t${e.eventType}\t${e.objectType}:${e.objectId}`);
+  return payload;
 }
