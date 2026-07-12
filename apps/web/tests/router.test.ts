@@ -111,4 +111,22 @@ describe('parseRoute / buildPath (issue #1505)', () => {
     expect(parseRoute('/something/else')).toEqual({ kind: 'home', view: 'home' });
     expect(parseRoute('/projects')).toEqual({ kind: 'home', view: 'projects' });
   });
+
+  it('routes deprecated first-layer workbench URLs back to home', () => {
+    expect(parseRoute('/onboarding')).toEqual({ kind: 'home', view: 'home' });
+    expect(parseRoute('/automations')).toEqual({ kind: 'home', view: 'home' });
+    expect(parseRoute('/tasks')).toEqual({ kind: 'home', view: 'home' });
+    expect(parseRoute('/plugins')).toEqual({ kind: 'home', view: 'home' });
+    expect(parseRoute('/integrations')).toEqual({ kind: 'home', view: 'home' });
+    expect(parseRoute('/design-systems')).toEqual({ kind: 'home', view: 'home' });
+  });
+
+  it('keeps project workbench deep links available', () => {
+    expect(parseRoute('/projects/p-1')).toEqual({
+      kind: 'project',
+      projectId: 'p-1',
+      conversationId: null,
+      fileName: null,
+    });
+  });
 });

@@ -42,7 +42,7 @@ export function parseRoute(pathname: string): Route {
   const parts = pathname.replace(/\/+$/, '').split('/').filter(Boolean);
   if (parts.length === 0) return { kind: 'home', view: 'home' };
   if (parts[0] === 'onboarding') {
-    return { kind: 'home', view: 'onboarding' };
+    return { kind: 'home', view: 'home' };
   }
   if (parts[0] === 'projects') {
     if (parts[1]) {
@@ -80,16 +80,16 @@ export function parseRoute(pathname: string): Route {
     if (parts[1]) {
       return { kind: 'design-system-detail', designSystemId: decodeURIComponent(parts[1]) };
     }
-    return { kind: 'home', view: 'design-systems' };
+    return { kind: 'home', view: 'home' };
   }
   if (parts[0] === 'automations' || parts[0] === 'tasks') {
-    return { kind: 'home', view: 'tasks' };
+    return { kind: 'home', view: 'home' };
   }
   if (parts[0] === 'plugins' && !parts[1]) {
-    return { kind: 'home', view: 'plugins' };
+    return { kind: 'home', view: 'home' };
   }
   if (parts[0] === 'integrations') {
-    return { kind: 'home', view: 'integrations' };
+    return { kind: 'home', view: 'home' };
   }
   // Phase 2B / spec §11.6 — marketplace deep UI routes. Two paths:
   //   /marketplace            → catalog grid (MarketplaceView)
