@@ -12,9 +12,13 @@ import { runLiveArtifactsToolCli } from './tools-live-artifacts-cli.js';
 import { splitResearchSubcommand } from './research/cli-args.js';
 import { DEFAULT_DAEMON_URL, resolveDaemonUrl } from './daemon-url.js';
 import type {
+  BindRepoResponse,
   CreateWorkspaceResponse,
   ListAuditEventsResponse,
+  ListRepoFilesResponse,
+  ListReposResponse,
   ListWorkspacesResponse,
+  RepoBinding,
 } from '@open-design/contracts';
 import { requestJsonIpc } from '@open-design/sidecar';
 import { SIDECAR_ENV, SIDECAR_MESSAGES } from '@open-design/sidecar-proto';
@@ -270,6 +274,7 @@ const SUBCOMMAND_MAP = {
   automations: runAutomation,
   workspace: (rest: string[]) => runWorkspaceCli(rest),
   audit: (rest: string[]) => runAuditCli(rest),
+  repo: (rest: string[]) => runRepoCli(rest),
   memory: runMemory,
   run: runRun,
   files: runFiles,
@@ -8040,5 +8045,68 @@ export async function runAuditCli(
   else
     for (const e of payload.events)
       console.log(`${e.createdAt}\t${e.eventType}\t${e.objectType}:${e.objectId}`);
+  return payload;
+}
+
+/**
+ * `od repo bind|list|refresh|remove|files`. Supports `--json` for
+ * machine-readable output. Mirrors the repo routes registered in
+ * loop/repo-routes.ts. Calls `/api/workspaces/:id/repos*` exclusively —
+ * the daemon HTTP layer is the single source of truth.
+ */
+export async function runRepoCli(
+  rest: string[],
+  opts: { daemonUrl: string } = { daemonUrl: defaultDaemonUrl() },
+): Promise<{ repo: RepoBinding } | { repos: RepoBinding[] } | { entries: ListRepoFilesResponse['entries'] }> {
+  const base = opts.daemonUrl.replace(/\/$/, '');
+  const json = rest.includes('--json');
+  const flag = (name: string): string | undefined => {
+    const i = rest.indexOf(name);
+    return i >= 0 ? rest[i + 1] : undefined;
+  };
+  const workspace = flag('--workspace');
+  const sub = rest[0];
+
+  if (sub === 'bind') {
+    if (!workspace) throw new Error('od repo bind --workspace <id> required');
+    const kind = flag('--kind'); const sourceType = flag('--source-type'); const sourceRef = flag('--source-ref');
+    if (!kind || !sourceType || !sourceRef) throw new Error('od repo bind requires --kind --source-type --source-ref');
+    const res = await fetch(`${base}/api/workspaces/${encodeURIComponent(workspace)}/repos`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ kind, sourceType, sourceRef }),
+    });
+    const payload = (await res.json()) as BindRepoResponse & { error?: string };
+    if (!res.ok) throw new Error(payload.error ?? `repo bind failed: ${res.status}`);
+    if (json) console.log(JSON.stringify(payload));
+    return payload;
+  }
+  if (sub === 'files') {
+    const repo = flag('--repo');
+    if (!workspace || !repo) throw new Error('od repo files --workspace <id> --repo <id> required');
+    const qpath = flag('--path');
+    const url = `${base}/api/workspaces/${encodeURIComponent(workspace)}/repos/${encodeURIComponent(repo)}/files` + (qpath ? `?path=${encodeURIComponent(qpath)}` : '');
+    const res = await fetch(url);
+    const payload = (await res.json()) as ListRepoFilesResponse & { error?: string };
+    if (!res.ok) throw new Error(payload.error ?? `repo files failed: ${res.status}`);
+    if (json) console.log(JSON.stringify(payload));
+    return payload;
+  }
+  if (sub === 'refresh' || sub === 'remove') {
+    const repo = flag('--repo');
+    if (!workspace || !repo) throw new Error(`od repo ${sub} --workspace <id> --repo <id> required`);
+    const method = sub === 'refresh' ? 'POST' : 'DELETE';
+    const res = await fetch(`${base}/api/workspaces/${encodeURIComponent(workspace)}/repos/${encodeURIComponent(repo)}` + (sub === 'refresh' ? '/refresh' : ''), { method });
+    if (!res.ok) { const p = (await res.json().catch(() => ({}))) as { error?: string }; throw new Error(p.error ?? `${sub} failed: ${res.status}`); }
+    const out = sub === 'refresh' ? ((await res.json()) as BindRepoResponse) : { repo: { id: repo } as RepoBinding };
+    if (json) console.log(JSON.stringify(out));
+    return out;
+  }
+  // default: list
+  if (!workspace) throw new Error('od repo list --workspace <id> required');
+  const res = await fetch(`${base}/api/workspaces/${encodeURIComponent(workspace)}/repos`);
+  const payload = (await res.json()) as ListReposResponse & { error?: string };
+  if (!res.ok) throw new Error(payload.error ?? `repo list failed: ${res.status}`);
+  if (json) console.log(JSON.stringify(payload));
+  else for (const r of payload.repos) console.log(`${r.id}\t${r.kind}\t${r.sourceType}\t${r.sourceRef}`);
   return payload;
 }
