@@ -3,6 +3,7 @@ import type { Express } from 'express';
 import { registerAuditRoutes } from './audit.js';
 import { registerRepoRoutes } from './repo-routes.js';
 import { registerSkillPluginRoutes } from './skill-plugin-routes.js';
+import { registerSkillInstallationRoutes } from './skill-installation-routes.js';
 import { registerWorkspaceRoutes } from './workspace-routes.js';
 
 type SqliteDb = Database.Database;
@@ -23,4 +24,5 @@ export function registerLoopRoutes(app: Express, deps: LoopRouteDeps): void {
   registerAuditRoutes(app, { db: deps.db });
   registerRepoRoutes(app, { db: deps.db, dataDir: deps.dataDir });
   registerSkillPluginRoutes(app, { db: deps.db, skillsRoots: deps.skillsRoots });
+  registerSkillInstallationRoutes(app, { db: deps.db });
 }
