@@ -13,15 +13,20 @@ import { splitResearchSubcommand } from './research/cli-args.js';
 import { DEFAULT_DAEMON_URL, resolveDaemonUrl } from './daemon-url.js';
 import type {
   AddSkillPluginVersionResponse,
+  AnalyzeRequirementResponse,
   BindRepoResponse,
+  CreateRequirementResponse,
   CreateSkillPluginResponse,
   CreateWorkspaceResponse,
+  GetRequirementResponse,
   GetSkillPluginResponse,
   ImportScanSkillResponse,
   InstallSkillPluginResponse,
   ListAuditEventsResponse,
+  ListDesignPlansResponse,
   ListRepoFilesResponse,
   ListReposResponse,
+  ListRequirementsResponse,
   ListSkillInstallationsResponse,
   ListSkillPluginsResponse,
   ListWorkspacesResponse,
@@ -285,6 +290,7 @@ const SUBCOMMAND_MAP = {
   repo: (rest: string[]) => runRepoCli(rest),
   'skill-plugin': (rest: string[]) => runSkillPluginCli(rest),
   'skill-installation': (rest: string[]) => runSkillInstallationCli(rest),
+  backlog: (rest: string[]) => runBacklogCli(rest),
   memory: runMemory,
   run: runRun,
   files: runFiles,
@@ -8307,5 +8313,101 @@ export async function runSkillInstallationCli(
   if (!res.ok) throw new Error(payload.error ?? `skill-installation list failed: ${res.status}`);
   if (json) console.log(JSON.stringify(payload));
   else for (const i of payload.installations) console.log(`${i.id}\t${i.libraryItemId}\tenabled=${i.enabled}`);
+  return payload;
+}
+
+/**
+ * `od backlog create|list|info|analyze|plans`. Supports `--json` for
+ * machine-readable output. Mirrors the backlog routes registered in
+ * loop/backlog-routes.ts. Calls `/api/workspaces/:id/backlog*` exclusively —
+ * the daemon HTTP layer is the single source of truth. Every fetch result is
+ * guarded by `res.ok`.
+ */
+export async function runBacklogCli(
+  rest: string[],
+  opts: { daemonUrl: string } = { daemonUrl: defaultDaemonUrl() },
+): Promise<
+  | CreateRequirementResponse
+  | ListRequirementsResponse
+  | GetRequirementResponse
+  | AnalyzeRequirementResponse
+  | ListDesignPlansResponse
+> {
+  const base = opts.daemonUrl.replace(/\/$/, '');
+  const json = rest.includes('--json');
+  const flag = (name: string): string | undefined => {
+    const i = rest.indexOf(name);
+    return i >= 0 ? rest[i + 1] : undefined;
+  };
+  const workspace = flag('--workspace');
+  const sub = rest[0];
+
+  if (sub === 'create') {
+    if (!workspace) throw new Error('od backlog create --workspace <id> required');
+    const content = flag('--content');
+    if (!content) throw new Error('od backlog create --content <text> required');
+    const body: Record<string, unknown> = { content };
+    const triggerMode = flag('--trigger-mode');
+    if (triggerMode !== undefined) body.triggerMode = triggerMode;
+    const priority = flag('--priority');
+    if (priority !== undefined) body.priority = priority;
+    const source = flag('--source');
+    if (source !== undefined) body.source = source;
+    const res = await fetch(`${base}/api/workspaces/${encodeURIComponent(workspace)}/backlog`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const payload = (await res.json()) as CreateRequirementResponse & { error?: string };
+    if (!res.ok) throw new Error(payload.error ?? `backlog create failed: ${res.status}`);
+    if (json) console.log(JSON.stringify(payload));
+    else console.log(`${payload.requirement.id}\t${payload.requirement.status}\t${payload.requirement.content}`);
+    return payload;
+  }
+
+  if (sub === 'info') {
+    if (!workspace) throw new Error('od backlog info --workspace <id> required');
+    const req = flag('--requirement');
+    if (!req) throw new Error('od backlog info --requirement <id> required');
+    const res = await fetch(`${base}/api/workspaces/${encodeURIComponent(workspace)}/backlog/${encodeURIComponent(req)}`);
+    const payload = (await res.json()) as GetRequirementResponse & { error?: string };
+    if (!res.ok) throw new Error(payload.error ?? `backlog info failed: ${res.status}`);
+    if (json) console.log(JSON.stringify(payload));
+    else console.log(`${payload.requirement.id}\t${payload.requirement.status}\t${payload.requirement.content}`);
+    return payload;
+  }
+
+  if (sub === 'analyze') {
+    if (!workspace) throw new Error('od backlog analyze --workspace <id> required');
+    const req = flag('--requirement');
+    if (!req) throw new Error('od backlog analyze --requirement <id> required');
+    const res = await fetch(`${base}/api/workspaces/${encodeURIComponent(workspace)}/backlog/${encodeURIComponent(req)}/analyze`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+    });
+    const payload = (await res.json()) as AnalyzeRequirementResponse & { error?: string };
+    if (!res.ok) throw new Error(payload.error ?? `backlog analyze failed: ${res.status}`);
+    if (json) console.log(JSON.stringify(payload));
+    else console.log(`${payload.requirement.id}\t${payload.requirement.status}\tplan v${payload.designPlan.version}`);
+    return payload;
+  }
+
+  if (sub === 'plans') {
+    if (!workspace) throw new Error('od backlog plans --workspace <id> required');
+    const req = flag('--requirement');
+    if (!req) throw new Error('od backlog plans --requirement <id> required');
+    const res = await fetch(`${base}/api/workspaces/${encodeURIComponent(workspace)}/backlog/${encodeURIComponent(req)}/design-plans`);
+    const payload = (await res.json()) as ListDesignPlansResponse & { error?: string };
+    if (!res.ok) throw new Error(payload.error ?? `backlog plans failed: ${res.status}`);
+    if (json) console.log(JSON.stringify(payload));
+    else for (const p of payload.designPlans) console.log(`${p.id}\tv${p.version}\t${p.planStatus}`);
+    return payload;
+  }
+
+  // default: list
+  if (!workspace) throw new Error('od backlog list --workspace <id> required');
+  const res = await fetch(`${base}/api/workspaces/${encodeURIComponent(workspace)}/backlog`);
+  const payload = (await res.json()) as ListRequirementsResponse & { error?: string };
+  if (!res.ok) throw new Error(payload.error ?? `backlog list failed: ${res.status}`);
+  if (json) console.log(JSON.stringify(payload));
+  else for (const r of payload.requirements) console.log(`${r.id}\t${r.status}\t${r.content}`);
   return payload;
 }
