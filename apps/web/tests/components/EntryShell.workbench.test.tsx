@@ -210,6 +210,23 @@ describe('EntryShell workbench home', () => {
     expect(workbenchMocks.fetchWorkspaceHome).toHaveBeenCalledTimes(1);
   });
 
+  it('does not expose old first-layer entrypoints in the primary rail', async () => {
+    window.localStorage.setItem('od.entry.railOpen', 'true');
+    workbenchMocks.fetchWorkspaceHome.mockResolvedValue(home);
+
+    renderEntryShell();
+
+    expect(await screen.findByRole('heading', { name: 'Workspaces' })).toBeTruthy();
+    expect(screen.getByTestId('entry-nav-home')).toBeTruthy();
+    expect(screen.queryByTestId('entry-nav-new-project')).toBeNull();
+    expect(screen.queryByTestId('entry-nav-projects')).toBeNull();
+    expect(screen.queryByTestId('entry-nav-tasks')).toBeNull();
+    expect(screen.queryByTestId('entry-nav-design-systems')).toBeNull();
+    expect(screen.queryByTestId('entry-nav-plugins')).toBeNull();
+    expect(screen.queryByTestId('entry-nav-integrations')).toBeNull();
+    expect(screen.queryByRole('button', { name: /invite/i })).toBeNull();
+  });
+
   it('loads an existing session, switches to team workspaces, and opens a workspace space', async () => {
     workbenchMocks.fetchWorkspaceHome.mockResolvedValue(home);
     workbenchMocks.fetchWorkspaceDetail.mockResolvedValue({
