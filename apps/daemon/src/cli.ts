@@ -31,6 +31,9 @@ import type {
   ListSkillPluginsResponse,
   ListWorkspacesResponse,
   RepoBinding,
+  ReviewDesignPlanResponse,
+  ReviewDecision,
+  ListApprovalsResponse,
   WorkspaceSkillInstallation,
 } from '@open-design/contracts';
 import { requestJsonIpc } from '@open-design/sidecar';
@@ -291,6 +294,7 @@ const SUBCOMMAND_MAP = {
   'skill-plugin': (rest: string[]) => runSkillPluginCli(rest),
   'skill-installation': (rest: string[]) => runSkillInstallationCli(rest),
   backlog: (rest: string[]) => runBacklogCli(rest),
+  review: (rest: string[]) => runReviewCli(rest),
   memory: runMemory,
   run: runRun,
   files: runFiles,
@@ -8410,4 +8414,69 @@ export async function runBacklogCli(
   if (json) console.log(JSON.stringify(payload));
   else for (const r of payload.requirements) console.log(`${r.id}\t${r.status}\t${r.content}`);
   return payload;
+}
+
+/**
+ * `od review submit|approvals`. Supports `--json` for machine-readable output.
+ * Mirrors the Review Gate routes registered in loop/review-routes.ts. Calls
+ * `/api/workspaces/:id/design-plans/:planId/review` and
+ * `/api/workspaces/:id/design-plans/:planId/approvals` exclusively — the daemon
+ * HTTP layer is the single source of truth. Every fetch result is guarded by
+ * `res.ok`.
+ */
+export async function runReviewCli(
+  rest: string[],
+  opts: { daemonUrl: string } = { daemonUrl: defaultDaemonUrl() },
+): Promise<ReviewDesignPlanResponse | ListApprovalsResponse> {
+  const base = opts.daemonUrl.replace(/\/$/, '');
+  const json = rest.includes('--json');
+  const flag = (name: string): string | undefined => {
+    const i = rest.indexOf(name);
+    return i >= 0 ? rest[i + 1] : undefined;
+  };
+  const workspace = flag('--workspace');
+  const sub = rest[0];
+
+  if (sub === 'submit') {
+    if (!workspace) throw new Error('od review submit --workspace <id> required');
+    const plan = flag('--plan');
+    if (!plan) throw new Error('od review submit --plan <id> required');
+    const decision = flag('--decision');
+    if (!decision) throw new Error('od review submit --decision <approve|changes_requested|reject> required');
+    const opinion = flag('--opinion');
+    const body: { decision: ReviewDecision; opinion?: string } = { decision: decision as ReviewDecision };
+    if (opinion !== undefined) body.opinion = opinion;
+    const res = await fetch(
+      `${base}/api/workspaces/${encodeURIComponent(workspace)}/design-plans/${encodeURIComponent(plan)}/review`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    );
+    const payload = (await res.json()) as ReviewDesignPlanResponse & { error?: string };
+    if (!res.ok) throw new Error(payload.error ?? `review submit failed: ${res.status}`);
+    if (json) console.log(JSON.stringify(payload));
+    else
+      console.log(
+        `${payload.approval.id}\t${payload.approval.decision}\tplan=${payload.designPlan.id}\treq=${payload.requirement.status}`,
+      );
+    return payload;
+  }
+
+  if (sub === 'approvals') {
+    if (!workspace) throw new Error('od review approvals --workspace <id> required');
+    const plan = flag('--plan');
+    if (!plan) throw new Error('od review approvals --plan <id> required');
+    const res = await fetch(
+      `${base}/api/workspaces/${encodeURIComponent(workspace)}/design-plans/${encodeURIComponent(plan)}/approvals`,
+    );
+    const payload = (await res.json()) as ListApprovalsResponse & { error?: string };
+    if (!res.ok) throw new Error(payload.error ?? `review approvals failed: ${res.status}`);
+    if (json) console.log(JSON.stringify(payload));
+    else for (const a of payload.approvals) console.log(`${a.id}\t${a.decision}\tv${a.reviewedVersion}\t${a.createdAt}`);
+    return payload;
+  }
+
+  throw new Error('od review requires a subcommand: submit | approvals');
 }
