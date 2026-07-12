@@ -106,7 +106,7 @@ async function analyzeRequirement(
     if (!refreshed) throw new Error('requirement disappeared mid-analysis');
     return { requirement: refreshed, designPlan: dp };
   } catch (err) {
-    const msg = (err as Error).message;
+    const msg = err instanceof Error ? err.message : String(err);
     try {
       transitionRequirement(deps.db, r.id, 'failed', { from: 'analyzing' });
     } catch {

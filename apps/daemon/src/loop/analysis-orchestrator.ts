@@ -134,7 +134,13 @@ function walkTreeListing(root: string, maxDepth: number, maxEntries: number): st
     }
     for (const de of entries) {
       if (count >= maxEntries) break;
-      if (de.isSymbolicLink()) continue;
+      if (
+        de.isSymbolicLink() ||
+        de.name === '.git' ||
+        de.name === 'node_modules' ||
+        de.name.startsWith('.')
+      )
+        continue;
       const full = path.join(dir, de.name);
       const rel = path.relative(root, full);
       lines.push(`${de.isDirectory() ? 'dir ' : 'file'} ${rel}`);
@@ -214,6 +220,14 @@ export const defaultAgentRunner: AgentRunner = async ({ agentId, systemPrompt, u
       ...(cwd ? { cwd } : {}),
       shell: false,
     });
+    const timer = setTimeout(() => {
+      child.kill('SIGTERM');
+      setTimeout(() => child.kill('SIGKILL'), 2000);
+    }, RUNNER_TIMEOUT_MS);
+    child.once('error', (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
     const events: Record<string, unknown>[] = [];
     const handler = createJsonEventStreamHandler(def.eventParser ?? def.id, (e) => {
       events.push(e);
@@ -227,7 +241,6 @@ export const defaultAgentRunner: AgentRunner = async ({ agentId, systemPrompt, u
     child.stderr?.on('data', (chunk: Buffer | string) => {
       stderr += typeof chunk === 'string' ? chunk : chunk.toString('utf8');
     });
-    const timer = setTimeout(() => child.kill('SIGTERM'), RUNNER_TIMEOUT_MS);
     child.once('close', (code) => {
       clearTimeout(timer);
       handler.flush();
@@ -305,7 +318,7 @@ export async function runAnalysis(opts: {
   try {
     rawText = await runner(runnerInput);
   } catch (err) {
-    const msg = (err as Error).message;
+    const msg = err instanceof Error ? err.message : String(err);
     setAnalysisRunStatus(opts.db, analysisRunId, 'failed', { errorMessage: msg.slice(0, MAX_STORED_ERROR) });
     throw err;
   }
