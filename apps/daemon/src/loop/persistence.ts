@@ -20,6 +20,21 @@ export function migrateLoop(db: SqliteDb): void {
       storage_path TEXT NOT NULL,
       created_at INTEGER NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS audit_log (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT,
+      actor TEXT NOT NULL DEFAULT 'local',
+      actor_user_id TEXT,
+      object_type TEXT NOT NULL,
+      object_id TEXT NOT NULL,
+      event_type TEXT NOT NULL,
+      before_state TEXT,
+      after_state TEXT,
+      context TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_audit_log_workspace_created ON audit_log (workspace_id, created_at DESC);
   `);
 }
 
