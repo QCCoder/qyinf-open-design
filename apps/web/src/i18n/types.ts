@@ -3204,6 +3204,7 @@ export interface Dict {
   'loop.workspace.overview.empty': string;
   'loop.backlog.title': string;
   'loop.backlog.create': string;
+  'loop.backlog.triggerMode': string;
   'loop.backlog.content': string;
   'loop.backlog.contentPlaceholder': string;
   'loop.backlog.trigger.auto': string;

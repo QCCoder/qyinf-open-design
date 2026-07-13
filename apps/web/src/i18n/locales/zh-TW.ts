@@ -3068,6 +3068,7 @@ export const zhTW: Dict = {
   'loop.workspace.overview.empty': 'No activity yet.',
   'loop.backlog.title': 'Backlog',
   'loop.backlog.create': 'New requirement',
+  'loop.backlog.triggerMode': '觸發方式',
   'loop.backlog.content': 'Requirement',
   'loop.backlog.contentPlaceholder': 'Describe a requirement…',
   'loop.backlog.trigger.auto': 'Auto-analyze',

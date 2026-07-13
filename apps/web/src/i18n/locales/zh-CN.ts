@@ -3068,6 +3068,7 @@ export const zhCN: Dict = {
   'loop.workspace.overview.empty': '暂无活动。',
   'loop.backlog.title': '待办',
   'loop.backlog.create': '新建需求',
+  'loop.backlog.triggerMode': '触发方式',
   'loop.backlog.content': '需求',
   'loop.backlog.contentPlaceholder': '描述一个需求……',
   'loop.backlog.trigger.auto': '自动分析',

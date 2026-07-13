@@ -3067,6 +3067,7 @@ export const uk: Dict = {
   'loop.workspace.overview.empty': 'No activity yet.',
   'loop.backlog.title': 'Backlog',
   'loop.backlog.create': 'New requirement',
+  'loop.backlog.triggerMode': 'Trigger mode',
   'loop.backlog.content': 'Requirement',
   'loop.backlog.contentPlaceholder': 'Describe a requirement…',
   'loop.backlog.trigger.auto': 'Auto-analyze',
