@@ -29,6 +29,29 @@ describe('parseRoute / buildPath (issue #1505)', () => {
     expect(parseRoute('')).toEqual({ kind: 'home', view: 'home' });
   });
 
+  it('round-trips the workspace entry route', () => {
+    const route: Route = { kind: 'home', view: 'workspace' };
+    expect(roundTrip(route)).toEqual(route);
+    expect(buildPath(route)).toBe('/workspace');
+    expect(parseRoute('/workspace')).toEqual(route);
+  });
+
+  it('round-trips legacy and recent project entry routes', () => {
+    expect(roundTrip({ kind: 'home', view: 'legacy-projects' })).toEqual({
+      kind: 'home',
+      view: 'legacy-projects',
+    });
+    expect(buildPath({ kind: 'home', view: 'legacy-projects' })).toBe('/legacy-projects');
+    expect(parseRoute('/legacy-projects')).toEqual({ kind: 'home', view: 'legacy-projects' });
+
+    expect(roundTrip({ kind: 'home', view: 'recent-projects' })).toEqual({
+      kind: 'home',
+      view: 'recent-projects',
+    });
+    expect(buildPath({ kind: 'home', view: 'recent-projects' })).toBe('/recent-projects');
+    expect(parseRoute('/recent-projects')).toEqual({ kind: 'home', view: 'recent-projects' });
+  });
+
   it('round-trips a bare project route', () => {
     const route: Route = {
       kind: 'project',

@@ -12,7 +12,10 @@ import { useSyncExternalStore } from 'react';
 export type EntryHomeView =
   | 'home'
   | 'onboarding'
+  | 'workspace'
   | 'projects'
+  | 'legacy-projects'
+  | 'recent-projects'
   | 'tasks'
   | 'plugins'
   | 'design-systems'
@@ -43,6 +46,15 @@ export function parseRoute(pathname: string): Route {
   if (parts.length === 0) return { kind: 'home', view: 'home' };
   if (parts[0] === 'onboarding') {
     return { kind: 'home', view: 'onboarding' };
+  }
+  if (parts[0] === 'workspace') {
+    return { kind: 'home', view: 'workspace' };
+  }
+  if (parts[0] === 'legacy-projects') {
+    return { kind: 'home', view: 'legacy-projects' };
+  }
+  if (parts[0] === 'recent-projects') {
+    return { kind: 'home', view: 'recent-projects' };
   }
   if (parts[0] === 'projects') {
     if (parts[1]) {
@@ -108,7 +120,10 @@ export function parseRoute(pathname: string): Route {
 export function buildPath(route: Route): string {
   if (route.kind === 'home') {
     if (route.view === 'onboarding') return '/onboarding';
+    if (route.view === 'workspace') return '/workspace';
     if (route.view === 'projects') return '/projects';
+    if (route.view === 'legacy-projects') return '/legacy-projects';
+    if (route.view === 'recent-projects') return '/recent-projects';
     if (route.view === 'tasks') return '/automations';
     if (route.view === 'plugins') return '/plugins';
     if (route.view === 'design-systems') return '/design-systems';
