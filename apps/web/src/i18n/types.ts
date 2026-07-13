@@ -819,13 +819,11 @@ export interface Dict {
   'entry.navWorkspace': string;
   'entry.navLegacyProjects': string;
   'entry.navRecentProjects': string;
-  'entry.spaceMain': string;
-  'entry.spacePersonal': string;
-  'entry.spacePrototype': string;
-  'entry.spaceDelivery': string;
   'workspace.projectsOwned': string;
   'workspace.projectsShared': string;
   'workspace.newProject': string;
+  'workspace.newSpace': string;
+  'workspace.newSpacePrompt': string;
   'workspaceTabs.project': string;
   'workspaceTabs.pluginDetails': string;
   'workspaceTabs.marketplace': string;

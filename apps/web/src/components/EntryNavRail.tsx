@@ -12,6 +12,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { EntryHelpMenu } from './EntryHelpMenu';
 import { Icon } from './Icon';
 import { useT } from '../i18n';
+import type { WorkspaceSpace } from './workspace-spaces';
 
 export type EntryView =
   | 'home'
@@ -30,6 +31,9 @@ interface Props {
   onViewChange: (view: EntryView) => void;
   onNewProject: () => void;
   onOpenSettings: () => void;
+  spaces: WorkspaceSpace[];
+  activeSpaceId: string;
+  onSpaceChange: (spaceId: string) => void;
   /** When false the rail is collapsed (hidden off-canvas) on the entry view. */
   open: boolean;
   /** Collapse the rail — called after a destination is chosen or the user dismisses it. */
@@ -64,7 +68,17 @@ function NavButton({ active, ariaLabel, tooltip, onClick, testId, children }: Na
   );
 }
 
-export function EntryNavRail({ view, onViewChange, onNewProject, onOpenSettings, open, onClose }: Props) {
+export function EntryNavRail({
+  view,
+  onViewChange,
+  onNewProject,
+  onOpenSettings,
+  spaces,
+  activeSpaceId,
+  onSpaceChange,
+  open,
+  onClose,
+}: Props) {
   const t = useT();
   const brandLabel = t('app.brand');
   const homeLabel = t('entry.navHome');
@@ -156,34 +170,17 @@ export function EntryNavRail({ view, onViewChange, onNewProject, onOpenSettings,
         </NavButton>
         {view === 'workspace' ? (
           <div className="entry-nav-rail__spaces" data-testid="entry-nav-workspace-spaces">
-            <button
-              type="button"
-              className="entry-nav-rail__space is-active"
-              data-testid="entry-nav-space-main"
-            >
-              {t('entry.spaceMain')}
-            </button>
-            <button
-              type="button"
-              className="entry-nav-rail__space"
-              data-testid="entry-nav-space-qiancheng"
-            >
-              {t('entry.spacePersonal')}
-            </button>
-            <button
-              type="button"
-              className="entry-nav-rail__space"
-              data-testid="entry-nav-space-prototype"
-            >
-              {t('entry.spacePrototype')}
-            </button>
-            <button
-              type="button"
-              className="entry-nav-rail__space"
-              data-testid="entry-nav-space-delivery"
-            >
-              {t('entry.spaceDelivery')}
-            </button>
+            {spaces.map((space) => (
+              <button
+                key={space.id}
+                type="button"
+                className={`entry-nav-rail__space${space.id === activeSpaceId ? ' is-active' : ''}`}
+                onClick={() => onSpaceChange(space.id)}
+                data-testid={`entry-nav-space-${space.id}`}
+              >
+                {space.name}
+              </button>
+            ))}
           </div>
         ) : null}
         <NavButton

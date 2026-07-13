@@ -141,9 +141,7 @@ test('[P1] entry top navigation matches the current home tab structure', async (
 
   await page.getByTestId('entry-nav-workspace').click();
   await expect(page.getByTestId('entry-nav-space-main')).toBeVisible();
-  await expect(page.getByTestId('entry-nav-space-qiancheng')).toBeVisible();
-  await expect(page.getByTestId('entry-nav-space-prototype')).toBeVisible();
-  await expect(page.getByTestId('entry-nav-space-delivery')).toBeVisible();
+  await expect(page.getByTestId('workspace-new-space')).toBeVisible();
   await expect(page.getByTestId('entry-nav-plugins')).toBeVisible();
   await expect(page.getByTestId('entry-nav-integrations')).toBeVisible();
   await expect(page.getByTestId('entry-nav-design-systems')).toBeVisible();

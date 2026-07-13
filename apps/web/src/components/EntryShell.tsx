@@ -139,6 +139,11 @@ import {
   providerModelsCacheKey,
   type ProviderModelsCache,
 } from './providerModelsCache';
+import {
+  createInitialWorkspaceSpaces,
+  createWorkspaceSpace,
+  type WorkspaceSpace,
+} from './workspace-spaces';
 
 // Persist the entry nav-rail open/collapsed state so it survives both a
 // home -> project -> home navigation (EntryShell unmounts on the project
@@ -457,6 +462,8 @@ export function EntryShell({
   const view: EntryViewKind = route.kind === 'home' ? route.view : 'home';
   const [previewSystemId, setPreviewSystemId] = useState<string | null>(null);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const [workspaceSpaces, setWorkspaceSpaces] = useState<WorkspaceSpace[]>(createInitialWorkspaceSpaces);
+  const [activeWorkspaceSpaceId, setActiveWorkspaceSpaceId] = useState('main');
   // The entry nav rail is collapsed by default (Manus-style) so the entry
   // view opens clean and full-width; the panel toggle in the topbar opens it
   // as an overlay that dismisses on selection / backdrop click / Escape.
@@ -483,6 +490,8 @@ export function EntryShell({
     useState<CreateTab>('prototype');
   const [integrationTab, setIntegrationTab] = useState<IntegrationTab>(integrationInitialTab);
   const [homePromptHandoff, setHomePromptHandoff] = useState<HomePromptHandoff | null>(null);
+  const activeWorkspaceSpace =
+    workspaceSpaces.find((space) => space.id === activeWorkspaceSpaceId) ?? workspaceSpaces[0]!;
   const entryMainScrollRef = useRef<HTMLElement | null>(null);
   const analytics = useAnalytics();
   const discordOnlineLabel = discordPresence
@@ -544,6 +553,25 @@ export function EntryShell({
   function openNewProject(tab: CreateTab = 'prototype') {
     setNewProjectInitialTab(tab);
     setNewProjectOpen(true);
+  }
+
+  function createSpaceFromPrompt() {
+    const rawName = window.prompt(t('workspace.newSpacePrompt'));
+    if (rawName === null) return;
+    const nextSpace = createWorkspaceSpace(rawName);
+    setWorkspaceSpaces((current) => {
+      const existingIds = new Set(current.map((space) => space.id));
+      let id = nextSpace.id;
+      let suffix = 2;
+      while (existingIds.has(id)) {
+        id = `${nextSpace.id}-${suffix}`;
+        suffix += 1;
+      }
+      const uniqueSpace = { ...nextSpace, id };
+      setActiveWorkspaceSpaceId(uniqueSpace.id);
+      return [...current, uniqueSpace];
+    });
+    changeView('workspace');
   }
 
   const previewSystem = useMemo(
@@ -710,6 +738,9 @@ export function EntryShell({
           onViewChange={changeView}
           onNewProject={() => openNewProject()}
           onOpenSettings={() => onOpenSettings()}
+          spaces={workspaceSpaces}
+          activeSpaceId={activeWorkspaceSpaceId}
+          onSpaceChange={setActiveWorkspaceSpaceId}
           open={railOpen}
           onClose={() => setRailOpen(false)}
         />
@@ -806,21 +837,29 @@ export function EntryShell({
             <div data-testid="entry-view-workspace" data-active={view === 'workspace' ? 'true' : 'false'} {...inactiveViewProps(view === 'workspace')}>
               <div className="entry-section entry-section--workspace">
                 <header className="entry-section__head">
-                  <h1 className="entry-section__title">{t('entry.navWorkspace')}</h1>
+                  <h1 className="entry-section__title">
+                    {t('entry.navWorkspace')} · {activeWorkspaceSpace.name}
+                  </h1>
+                  <button
+                    type="button"
+                    className="workspace-project-tabs__tab workspace-project-tabs__tab--action"
+                    onClick={createSpaceFromPrompt}
+                    data-testid="workspace-new-space"
+                  >
+                    {t('workspace.newSpace')}
+                  </button>
                 </header>
                 <div className="workspace-space-tabs" data-testid="workspace-space-tabs">
-                  <button type="button" className="workspace-space-tabs__tab is-active">
-                    {t('entry.spaceMain')}
-                  </button>
-                  <button type="button" className="workspace-space-tabs__tab">
-                    {t('entry.spacePersonal')}
-                  </button>
-                  <button type="button" className="workspace-space-tabs__tab">
-                    {t('entry.spacePrototype')}
-                  </button>
-                  <button type="button" className="workspace-space-tabs__tab">
-                    {t('entry.spaceDelivery')}
-                  </button>
+                  {workspaceSpaces.map((space) => (
+                    <button
+                      key={space.id}
+                      type="button"
+                      className={`workspace-space-tabs__tab${space.id === activeWorkspaceSpaceId ? ' is-active' : ''}`}
+                      onClick={() => setActiveWorkspaceSpaceId(space.id)}
+                    >
+                      {space.name}
+                    </button>
+                  ))}
                 </div>
                 <div className="workspace-project-tabs">
                   <button
