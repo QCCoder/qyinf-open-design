@@ -187,8 +187,8 @@ export function EntryNavRail({ view, onViewChange, onNewProject, open, onClose }
         </NavButton>
         <NavButton
           active={route.kind === 'workspaces' || route.kind === 'workspace'}
-          ariaLabel="Workspaces"
-          tooltip="Workspaces"
+          ariaLabel={t('loop.nav.workspaces')}
+          tooltip={t('loop.nav.workspaces')}
           onClick={() => navigate({ kind: 'workspaces' })}
           testId="entry-nav-workspaces"
         >

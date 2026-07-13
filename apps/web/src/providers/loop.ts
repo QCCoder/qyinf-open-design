@@ -1,0 +1,359 @@
+// CXIN Loop domain — data-fetch helpers for the Workspace Backlog Loop.
+//
+// Mirrors `registry.ts`'s plain-`fetch` style (no SWR): each GET returns
+// `[]` on failure, each POST/PUT returns the typed object or `null`, and
+// every `await resp.json()` is cast to the specific contract type (never
+// `any`). Same-origin `/api/*` resolves to the daemon in both dev (the
+// Next rewrite) and packaged (daemon-served) runtimes. Contract types
+// live in `@open-design/contracts` (`api/workspace`, `api/backlog`,
+// `api/review`, `api/skill-plugin`, `api/repo`, `api/registry`).
+
+import type {
+  ApprovalRecord,
+  BacklogRequirement,
+  BacklogTriggerMode,
+  DesignPlan,
+  RepoBinding,
+  RepoFileEntry,
+  RepoKind,
+  RepoSourceType,
+  ReviewDecision,
+  SkillPluginLibraryItem,
+  SkillPluginVersion,
+  SkillSummary,
+  Workspace,
+  WorkspaceOverviewResponse,
+  WorkspaceSkillInstallation,
+} from '@open-design/contracts';
+
+// ----- Workspaces ----------------------------------------------------------
+
+export async function fetchWorkspaces(): Promise<Workspace[]> {
+  try {
+    const resp = await fetch('/api/workspaces', { cache: 'no-store' });
+    if (!resp.ok) return [];
+    const json = (await resp.json()) as { workspaces?: Workspace[] };
+    return json.workspaces ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function createWorkspace(name: string): Promise<Workspace | null> {
+  try {
+    const resp = await fetch('/api/workspaces', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+    if (!resp.ok) return null;
+    const json = (await resp.json()) as { workspace?: Workspace };
+    return json.workspace ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchOverview(
+  workspaceId: string,
+): Promise<WorkspaceOverviewResponse | null> {
+  try {
+    const resp = await fetch(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/overview`,
+      { cache: 'no-store' },
+    );
+    if (!resp.ok) return null;
+    return (await resp.json()) as WorkspaceOverviewResponse;
+  } catch {
+    return null;
+  }
+}
+
+// ----- Backlog + design plans ---------------------------------------------
+
+export async function fetchBacklog(
+  workspaceId: string,
+): Promise<BacklogRequirement[]> {
+  try {
+    const resp = await fetch(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/backlog`,
+      { cache: 'no-store' },
+    );
+    if (!resp.ok) return [];
+    const json = (await resp.json()) as { requirements?: BacklogRequirement[] };
+    return json.requirements ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function createRequirement(
+  workspaceId: string,
+  content: string,
+  triggerMode: BacklogTriggerMode = 'manual',
+): Promise<BacklogRequirement | null> {
+  try {
+    const resp = await fetch(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/backlog`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content, triggerMode }),
+      },
+    );
+    if (!resp.ok) return null;
+    const json = (await resp.json()) as { requirement?: BacklogRequirement };
+    return json.requirement ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function analyzeRequirement(
+  workspaceId: string,
+  requirementId: string,
+): Promise<{ requirement: BacklogRequirement; designPlan: DesignPlan } | null> {
+  try {
+    const resp = await fetch(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/backlog/${encodeURIComponent(requirementId)}/analyze`,
+      { method: 'POST' },
+    );
+    if (!resp.ok) return null;
+    return (await resp.json()) as {
+      requirement: BacklogRequirement;
+      designPlan: DesignPlan;
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchDesignPlans(
+  workspaceId: string,
+  requirementId: string,
+): Promise<DesignPlan[]> {
+  try {
+    const resp = await fetch(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/backlog/${encodeURIComponent(requirementId)}/design-plans`,
+      { cache: 'no-store' },
+    );
+    if (!resp.ok) return [];
+    const json = (await resp.json()) as { designPlans?: DesignPlan[] };
+    return json.designPlans ?? [];
+  } catch {
+    return [];
+  }
+}
+
+// ----- Review gate ---------------------------------------------------------
+
+export async function reviewDesignPlan(
+  workspaceId: string,
+  planId: string,
+  decision: ReviewDecision,
+  opinion?: string,
+): Promise<{
+  requirement: BacklogRequirement;
+  designPlan: DesignPlan;
+  approval: ApprovalRecord;
+} | null> {
+  try {
+    const resp = await fetch(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/design-plans/${encodeURIComponent(planId)}/review`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision, opinion }),
+      },
+    );
+    if (!resp.ok) return null;
+    return (await resp.json()) as {
+      requirement: BacklogRequirement;
+      designPlan: DesignPlan;
+      approval: ApprovalRecord;
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchApprovals(
+  workspaceId: string,
+  planId: string,
+): Promise<ApprovalRecord[]> {
+  try {
+    const resp = await fetch(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/design-plans/${encodeURIComponent(planId)}/approvals`,
+      { cache: 'no-store' },
+    );
+    if (!resp.ok) return [];
+    const json = (await resp.json()) as { approvals?: ApprovalRecord[] };
+    return json.approvals ?? [];
+  } catch {
+    return [];
+  }
+}
+
+// ----- Skill/plugin library + installations --------------------------------
+
+export async function fetchSkillPlugins(): Promise<SkillPluginLibraryItem[]> {
+  try {
+    const resp = await fetch('/api/skill-plugins', { cache: 'no-store' });
+    if (!resp.ok) return [];
+    const json = (await resp.json()) as { items?: SkillPluginLibraryItem[] };
+    return json.items ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function importScanSkill(
+  skillId: string,
+): Promise<{ item: SkillPluginLibraryItem; version: SkillPluginVersion } | null> {
+  try {
+    const resp = await fetch('/api/skills/import-scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ skillId }),
+    });
+    if (!resp.ok) return null;
+    return (await resp.json()) as {
+      item: SkillPluginLibraryItem;
+      version: SkillPluginVersion;
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchSkillInstallations(
+  workspaceId: string,
+): Promise<WorkspaceSkillInstallation[]> {
+  try {
+    const resp = await fetch(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/skill-installations`,
+      { cache: 'no-store' },
+    );
+    if (!resp.ok) return [];
+    const json = (await resp.json()) as {
+      installations?: WorkspaceSkillInstallation[];
+    };
+    return json.installations ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function installSkill(
+  workspaceId: string,
+  libraryItemId: string,
+  installedVersionId: string,
+): Promise<WorkspaceSkillInstallation | null> {
+  try {
+    const resp = await fetch(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/skill-installations`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ libraryItemId, installedVersionId }),
+      },
+    );
+    if (!resp.ok) return null;
+    const json = (await resp.json()) as {
+      installation?: WorkspaceSkillInstallation;
+    };
+    return json.installation ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// OD's existing scan endpoint (GET /api/skills) — the source of skills that
+// `importScanSkill` pulls into the loop library. Same `{ skills }` envelope
+// as `registry.ts`'s `fetchSkills`; surfaced separately so the loop UI does
+// not reach into the generic skills provider.
+export async function fetchScanSkills(): Promise<SkillSummary[]> {
+  try {
+    const resp = await fetch('/api/skills', { cache: 'no-store' });
+    if (!resp.ok) return [];
+    const json = (await resp.json()) as { skills?: SkillSummary[] };
+    return json.skills ?? [];
+  } catch {
+    return [];
+  }
+}
+
+// ----- Repos ---------------------------------------------------------------
+
+export async function fetchRepos(workspaceId: string): Promise<RepoBinding[]> {
+  try {
+    const resp = await fetch(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/repos`,
+      { cache: 'no-store' },
+    );
+    if (!resp.ok) return [];
+    const json = (await resp.json()) as { repos?: RepoBinding[] };
+    return json.repos ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function bindRepo(
+  workspaceId: string,
+  kind: RepoKind,
+  sourceType: RepoSourceType,
+  sourceRef: string,
+): Promise<RepoBinding | null> {
+  try {
+    const resp = await fetch(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/repos`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind, sourceType, sourceRef }),
+      },
+    );
+    if (!resp.ok) return null;
+    const json = (await resp.json()) as { repo?: RepoBinding };
+    return json.repo ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function refreshRepo(
+  workspaceId: string,
+  repoId: string,
+): Promise<RepoBinding | null> {
+  try {
+    const resp = await fetch(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/repos/${encodeURIComponent(repoId)}/refresh`,
+      { method: 'POST' },
+    );
+    if (!resp.ok) return null;
+    const json = (await resp.json()) as { repo?: RepoBinding };
+    return json.repo ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchRepoFiles(
+  workspaceId: string,
+  repoId: string,
+  path?: string,
+): Promise<RepoFileEntry[]> {
+  try {
+    const query = path ? `?path=${encodeURIComponent(path)}` : '';
+    const resp = await fetch(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/repos/${encodeURIComponent(repoId)}/files${query}`,
+      { cache: 'no-store' },
+    );
+    if (!resp.ok) return [];
+    const json = (await resp.json()) as { entries?: RepoFileEntry[] };
+    return json.entries ?? [];
+  } catch {
+    return [];
+  }
+}
