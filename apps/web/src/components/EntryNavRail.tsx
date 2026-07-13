@@ -12,6 +12,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { EntryHelpMenu } from './EntryHelpMenu';
 import { Icon } from './Icon';
 import { useT } from '../i18n';
+import { navigate, useRoute } from '../router';
 
 export type EntryView =
   | 'home'
@@ -59,6 +60,7 @@ function NavButton({ active, ariaLabel, tooltip, onClick, testId, children }: Na
 
 export function EntryNavRail({ view, onViewChange, onNewProject, open, onClose }: Props) {
   const t = useT();
+  const route = useRoute();
   const brandLabel = t('app.brand');
   const homeLabel = t('entry.navHome');
   const isHome = view === 'home';
@@ -182,6 +184,15 @@ export function EntryNavRail({ view, onViewChange, onNewProject, open, onClose }
           testId="entry-nav-integrations"
         >
           <Icon name="link" size={18} />
+        </NavButton>
+        <NavButton
+          active={route.kind === 'workspaces' || route.kind === 'workspace'}
+          ariaLabel={t('loop.nav.workspaces')}
+          tooltip={t('loop.nav.workspaces')}
+          onClick={() => navigate({ kind: 'workspaces' })}
+          testId="entry-nav-workspaces"
+        >
+          <Icon name="layers-filled" size={18} />
         </NavButton>
       </div>
       <div className="entry-nav-rail__footer">
