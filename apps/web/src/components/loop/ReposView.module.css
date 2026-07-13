@@ -1,0 +1,311 @@
+/* Repos view — Loop domain. A bind form up top, a list of bound repos below.
+   Selecting a repo's Browse action swaps to a file-tree pane with a
+   breadcrumb. Sync status is tinted by outcome (ok / error / syncing). */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  color: var(--text);
+}
+
+.blockTitle {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Bind form — two selects + an input + the bind button in one row, with the
+   server error (e.g. "a knowledge repository is already bound") below. */
+.bindForm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.bindRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.bindSelect {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 120px;
+}
+
+.bindInput {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.bindError {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--danger-strong, var(--accent-strong));
+  background: var(--danger-tint, var(--accent-tint));
+  border: 1px solid var(--danger-soft, var(--accent-soft));
+  border-radius: var(--radius-sm);
+  word-break: break-word;
+}
+
+/* Repo list rows. */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  transition:
+    background var(--dur-quick) var(--ease-out),
+    border-color var(--dur-quick) var(--ease-out);
+}
+
+.row:hover {
+  background: var(--bg-elevated);
+  border-color: var(--border-strong);
+}
+
+.rowMain {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.rowSource {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-strong);
+  word-break: break-all;
+}
+
+.rowMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.badge {
+  flex: none;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  border-radius: var(--radius-pill);
+}
+
+.badgeOk {
+  color: var(--accent-strong);
+  background: var(--accent-tint);
+}
+
+.badgeError {
+  color: var(--danger-strong, var(--accent-strong));
+  background: var(--danger-tint, var(--accent-tint));
+}
+
+.badgeSyncing {
+  color: var(--text);
+  background: var(--bg-elevated);
+}
+
+.syncError {
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger-strong, var(--accent-strong));
+  word-break: break-word;
+}
+
+.rowActions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* --- File browse pane ---------------------------------------------------- */
+
+.browseHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.backLink {
+  padding: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  transition: color var(--dur-quick) var(--ease-out);
+}
+
+.backLink:hover {
+  color: var(--accent-strong);
+}
+
+.backLink:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+.browseTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text-strong);
+  word-break: break-all;
+}
+
+.breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.crumbItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.crumb {
+  padding: 2px 6px;
+  font-size: 13px;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  transition: color var(--dur-quick) var(--ease-out);
+}
+
+.crumb:hover {
+  color: var(--accent-strong);
+}
+
+.crumb:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.crumbSep {
+  color: var(--text-muted);
+}
+
+.fileList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.fileRow {
+  display: flex;
+}
+
+.fileEntry,
+.fileEntryFile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  font-size: 13px;
+  text-align: left;
+}
+
+.fileEntry {
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    background var(--dur-quick) var(--ease-out),
+    color var(--dur-quick) var(--ease-out);
+}
+
+.fileEntry:hover {
+  background: var(--bg-elevated);
+  color: var(--accent-strong);
+}
+
+.fileEntry:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.fileEntryFile {
+  color: var(--text-muted);
+}
+
+.fileIcon {
+  flex: none;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.fileName {
+  min-width: 0;
+  word-break: break-all;
+}
+
+/* Empty / loading / error states. */
+.state {
+  padding: 28px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted);
+  background: var(--bg-panel);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+}
+
+.stateRow {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}

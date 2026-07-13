@@ -3253,6 +3253,10 @@ export interface Dict {
   'loop.skills.disable': string;
   'loop.skills.version': string;
   'loop.skills.none': string;
+  'loop.skills.uninstall': string;
+  'loop.skills.installing': string;
+  'loop.skills.enabled': string;
+  'loop.skills.disabled': string;
   'loop.repos.title': string;
   'loop.repos.bind': string;
   'loop.repos.kind.code': string;
@@ -3267,6 +3271,12 @@ export interface Dict {
   'loop.repos.files': string;
   'loop.repos.browse': string;
   'loop.repos.none': string;
+  'loop.repos.sync.idle': string;
+  'loop.repos.sync.syncing': string;
+  'loop.repos.sync.ok': string;
+  'loop.repos.sync.error': string;
+  'loop.repos.root': string;
+  'loop.repos.removing': string;
   'loop.common.error': string;
   'loop.common.loading': string;
   'loop.common.retry': string;

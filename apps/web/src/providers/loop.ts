@@ -268,6 +268,50 @@ export async function installSkill(
   }
 }
 
+// PUT — flip the enabled flag (and optionally runConfig/authorizedResources)
+// on an existing installation. The server normalizes `enabled` to 0|1; we
+// pass a boolean for an ergonomic call site and serialize to 0|1 here.
+export async function updateSkillInstallation(
+  workspaceId: string,
+  installationId: string,
+  enabled: boolean,
+): Promise<WorkspaceSkillInstallation | null> {
+  try {
+    const resp = await fetch(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/skill-installations/${encodeURIComponent(installationId)}`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled: enabled ? 1 : 0 }),
+      },
+    );
+    if (!resp.ok) return null;
+    const json = (await resp.json()) as {
+      installation?: WorkspaceSkillInstallation;
+    };
+    return json.installation ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// DELETE — uninstall a skill from a workspace. The server responds 204 with
+// no body, so the result is a success boolean rather than a typed object.
+export async function deleteSkillInstallation(
+  workspaceId: string,
+  installationId: string,
+): Promise<boolean> {
+  try {
+    const resp = await fetch(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/skill-installations/${encodeURIComponent(installationId)}`,
+      { method: 'DELETE' },
+    );
+    return resp.ok;
+  } catch {
+    return false;
+  }
+}
+
 // OD's existing scan endpoint (GET /api/skills) — the source of skills that
 // `importScanSkill` pulls into the loop library. Same `{ skills }` envelope
 // as `registry.ts`'s `fetchSkills`; surfaced separately so the loop UI does
@@ -355,5 +399,59 @@ export async function fetchRepoFiles(
     return json.entries ?? [];
   } catch {
     return [];
+  }
+}
+
+// Bind a repo, surfacing the server's `{ error }` message on failure so the
+// UI can show constraint violations (e.g. "a knowledge repository is already
+// bound to this workspace"). Unlike `bindRepo`, this never swallows the
+// reason: a non-OK response (or network throw) yields `{ ok: false, error }`.
+export async function bindRepoOrError(
+  workspaceId: string,
+  kind: RepoKind,
+  sourceType: RepoSourceType,
+  sourceRef: string,
+): Promise<{ ok: true; repo: RepoBinding } | { ok: false; error: string }> {
+  try {
+    const resp = await fetch(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/repos`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind, sourceType, sourceRef }),
+      },
+    );
+    if (!resp.ok) {
+      let message = `${resp.status}`;
+      try {
+        const body = (await resp.json()) as { error?: string };
+        if (body?.error) message = body.error;
+      } catch {
+        /* keep status text fallback */
+      }
+      return { ok: false, error: message };
+    }
+    const json = (await resp.json()) as { repo?: RepoBinding };
+    if (!json.repo) return { ok: false, error: 'malformed response' };
+    return { ok: true, repo: json.repo };
+  } catch (err) {
+    return { ok: false, error: (err as Error).message };
+  }
+}
+
+// DELETE — unbind a repo. The server responds 204 with no body; managed git
+// clones under the per-workspace managed dir are removed on disk by daemon.
+export async function deleteRepo(
+  workspaceId: string,
+  repoId: string,
+): Promise<boolean> {
+  try {
+    const resp = await fetch(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/repos/${encodeURIComponent(repoId)}`,
+      { method: 'DELETE' },
+    );
+    return resp.ok;
+  } catch {
+    return false;
   }
 }
