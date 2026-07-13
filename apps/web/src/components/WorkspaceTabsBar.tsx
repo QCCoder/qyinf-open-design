@@ -1146,7 +1146,10 @@ function displayTabFor(
   const entryTitle: Record<EntryHomeView, string> = {
     home: t('entry.navHome'),
     onboarding: t('settings.welcomeTitle'),
+    workspace: t('entry.navWorkspace'),
     projects: t('entry.navProjects'),
+    'legacy-projects': t('entry.navLegacyProjects'),
+    'recent-projects': t('entry.navRecentProjects'),
     tasks: t('entry.navTasks'),
     plugins: t('entry.navPlugins'),
     'design-systems': t('entry.navDesignSystems'),
@@ -1155,7 +1158,10 @@ function displayTabFor(
   const entryIcon: Record<EntryHomeView, IconName> = {
     home: 'home',
     onboarding: 'sparkles',
+    workspace: 'layers-filled',
     projects: 'folder',
+    'legacy-projects': 'folder-filled',
+    'recent-projects': 'history',
     tasks: 'kanban',
     plugins: 'grid',
     'design-systems': 'blocks',

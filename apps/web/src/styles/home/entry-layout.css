@@ -1,7 +1,7 @@
 /* ============================================================
    Entry layout — header-less variant
    - Single-row shell (`entry-shell--no-header`)
-   - Left icon-only nav rail (`entry-nav-rail`)
+   - Left labeled nav rail (`entry-nav-rail`)
    - Center scroll container (`entry-main--scroll`)
    ============================================================ */
 
@@ -10,7 +10,7 @@
    actions, so the entry view does not render `AppChromeHeader`. */
 .entry-shell--no-header {
   grid-template-rows: 1fr;
-  --entry-rail-width: 56px;
+  --entry-rail-width: 220px;
 }
 
 .entry-shell--onboarding {
@@ -49,7 +49,7 @@
 .entry-nav-rail {
   /* Fill the grid track (0 collapsed → rail width expanded) rather than a
      fixed width, so a 0-wide track truly hides the rail instead of letting a
-     56px rail overflow it. The inner groups keep the icon column's width.
+     labeled rail overflow it.
      Border lives on the `::after` hairline below (from main), not on the box. */
   width: 100%;
   min-width: 0;
@@ -58,7 +58,7 @@
   padding: 8px 0 10px;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   justify-content: space-between;
   gap: 8px;
   position: relative;
@@ -199,17 +199,18 @@
 .entry-nav-rail__group {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   gap: 5px;
   width: 100%;
+  padding: 0 10px;
 }
 .entry-nav-rail__footer {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   gap: 5px;
   width: 100%;
-  padding-bottom: 4px;
+  padding: 0 10px 4px;
 }
 .entry-nav-rail__divider {
   display: none;
@@ -219,12 +220,10 @@
 }
 
 /* ---------- Right-side hover tooltip (rail items only) ----------
-   The rail is icon-only, so each button advertises its label via a
-   `data-tooltip` attribute. The label slides in from the right on
-   hover/focus-visible (matching the Lovart-style affordance the user
-   requested) and sits above siblings via z-index. We deliberately
-   block tooltips while the help popover is open so the floating
-   menu does not collide with the tooltip bubble. */
+   Labels are visible in the expanded rail, but `data-tooltip` remains
+   available for compact/collapsed affordances and assistive hover hints.
+   We deliberately block tooltips while the help popover is open so the
+   floating menu does not collide with the tooltip bubble. */
 .entry-nav-rail [data-tooltip] {
   position: relative;
 }
@@ -629,7 +628,7 @@
 }
 .entry-nav-rail__btn {
   appearance: none;
-  width: 38px;
+  width: 100%;
   height: 38px;
   border: 1px solid transparent;
   border-radius: var(--radius);
@@ -637,14 +636,52 @@
   color: var(--text-muted);
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 10px;
   cursor: pointer;
   transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out), border-color 120ms var(--ease-out);
 }
-.entry-nav-rail__btn > svg {
+.entry-nav-rail__btn-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 18px;
+}
+.entry-nav-rail__btn-icon > svg {
   width: 18px;
   height: 18px;
   flex: 0 0 18px;
+}
+.entry-nav-rail__btn-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.entry-nav-rail__spaces {
+  display: grid;
+  gap: 6px;
+  margin: -2px 0 2px 28px;
+}
+.entry-nav-rail__space {
+  appearance: none;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  padding: 7px 9px;
+  text-align: left;
+  cursor: pointer;
+}
+.entry-nav-rail__space:not(.is-active):hover {
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-panel));
+  color: var(--accent);
+}
+.entry-nav-rail__space.is-active {
+  border-color: color-mix(in srgb, var(--accent) 18%, transparent);
+  background: var(--accent-tint);
+  color: var(--accent);
 }
 .entry-nav-rail__btn:not(.is-active):hover {
   background: color-mix(in srgb, var(--accent) 12%, var(--bg-panel));
@@ -1647,6 +1684,45 @@
   font-weight: 600;
   color: var(--text-strong);
   letter-spacing: -0.01em;
+}
+
+.entry-section--workspace {
+  gap: 18px;
+}
+
+.workspace-space-tabs,
+.workspace-project-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.workspace-space-tabs__tab,
+.workspace-project-tabs__tab {
+  appearance: none;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-panel);
+  color: var(--text);
+  padding: 8px 10px;
+  cursor: pointer;
+}
+
+.workspace-space-tabs__tab:not(.is-active):hover,
+.workspace-project-tabs__tab:not(.is-active):hover {
+  border-color: color-mix(in srgb, var(--accent) 18%, var(--border));
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg-panel));
+}
+
+.workspace-space-tabs__tab.is-active,
+.workspace-project-tabs__tab.is-active {
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--border));
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+
+.workspace-project-tabs__tab--action {
+  font-weight: 600;
 }
 
 .onboarding-view {

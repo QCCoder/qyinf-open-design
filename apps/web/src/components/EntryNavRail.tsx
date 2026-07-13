@@ -1,6 +1,6 @@
 // Lovart-style left navigation rail for the entry view.
 //
-// Renders a narrow icon-only column. The first slot is the brand logo,
+// Renders the labeled left navigation column. The first slot is the brand logo,
 // followed by the primary destinations users expect to keep in reach:
 // New project, home, projects, automations, design systems, plugins,
 // and integrations. Footer controls are reserved for lower-frequency
@@ -16,7 +16,10 @@ import { useT } from '../i18n';
 export type EntryView =
   | 'home'
   | 'onboarding'
+  | 'workspace'
   | 'projects'
+  | 'legacy-projects'
+  | 'recent-projects'
   | 'tasks'
   | 'plugins'
   | 'design-systems'
@@ -26,6 +29,7 @@ interface Props {
   view: EntryView;
   onViewChange: (view: EntryView) => void;
   onNewProject: () => void;
+  onOpenSettings: () => void;
   /** When false the rail is collapsed (hidden off-canvas) on the entry view. */
   open: boolean;
   /** Collapse the rail — called after a destination is chosen or the user dismisses it. */
@@ -52,12 +56,15 @@ function NavButton({ active, ariaLabel, tooltip, onClick, testId, children }: Na
       data-tooltip={tooltip}
       {...(testId ? { 'data-testid': testId } : {})}
     >
-      {children}
+      <span className="entry-nav-rail__btn-icon" aria-hidden>
+        {children}
+      </span>
+      <span className="entry-nav-rail__btn-label">{tooltip}</span>
     </button>
   );
 }
 
-export function EntryNavRail({ view, onViewChange, onNewProject, open, onClose }: Props) {
+export function EntryNavRail({ view, onViewChange, onNewProject, onOpenSettings, open, onClose }: Props) {
   const t = useT();
   const brandLabel = t('app.brand');
   const homeLabel = t('entry.navHome');
@@ -139,6 +146,47 @@ export function EntryNavRail({ view, onViewChange, onNewProject, open, onClose }
           <Icon name="home" size={18} />
         </NavButton>
         <NavButton
+          active={view === 'workspace'}
+          ariaLabel={t('entry.navWorkspace')}
+          tooltip={t('entry.navWorkspace')}
+          onClick={() => selectView('workspace')}
+          testId="entry-nav-workspace"
+        >
+          <Icon name="layers-filled" size={18} />
+        </NavButton>
+        {view === 'workspace' ? (
+          <div className="entry-nav-rail__spaces" data-testid="entry-nav-workspace-spaces">
+            <button
+              type="button"
+              className="entry-nav-rail__space is-active"
+              data-testid="entry-nav-space-main"
+            >
+              {t('entry.spaceMain')}
+            </button>
+            <button
+              type="button"
+              className="entry-nav-rail__space"
+              data-testid="entry-nav-space-qiancheng"
+            >
+              {t('entry.spacePersonal')}
+            </button>
+            <button
+              type="button"
+              className="entry-nav-rail__space"
+              data-testid="entry-nav-space-prototype"
+            >
+              {t('entry.spacePrototype')}
+            </button>
+            <button
+              type="button"
+              className="entry-nav-rail__space"
+              data-testid="entry-nav-space-delivery"
+            >
+              {t('entry.spaceDelivery')}
+            </button>
+          </div>
+        ) : null}
+        <NavButton
           active={view === 'projects'}
           ariaLabel={t('entry.navProjects')}
           tooltip={t('entry.navProjects')}
@@ -155,15 +203,6 @@ export function EntryNavRail({ view, onViewChange, onNewProject, open, onClose }
           testId="entry-nav-tasks"
         >
           <Icon name="kanban" size={18} />
-        </NavButton>
-        <NavButton
-          active={view === 'design-systems'}
-          ariaLabel={t('entry.navDesignSystems')}
-          tooltip={t('entry.navDesignSystems')}
-          onClick={() => selectView('design-systems')}
-          testId="entry-nav-design-systems"
-        >
-          <Icon name="blocks" size={18} />
         </NavButton>
         <NavButton
           active={view === 'plugins'}
@@ -183,9 +222,44 @@ export function EntryNavRail({ view, onViewChange, onNewProject, open, onClose }
         >
           <Icon name="link" size={18} />
         </NavButton>
+        <NavButton
+          active={view === 'design-systems'}
+          ariaLabel={t('entry.navDesignSystems')}
+          tooltip={t('entry.navDesignSystems')}
+          onClick={() => selectView('design-systems')}
+          testId="entry-nav-design-systems"
+        >
+          <Icon name="blocks" size={18} />
+        </NavButton>
+        <NavButton
+          active={view === 'legacy-projects'}
+          ariaLabel={t('entry.navLegacyProjects')}
+          tooltip={t('entry.navLegacyProjects')}
+          onClick={() => selectView('legacy-projects')}
+          testId="entry-nav-legacy-projects"
+        >
+          <Icon name="folder-filled" size={18} />
+        </NavButton>
+        <NavButton
+          active={view === 'recent-projects'}
+          ariaLabel={t('entry.navRecentProjects')}
+          tooltip={t('entry.navRecentProjects')}
+          onClick={() => selectView('recent-projects')}
+          testId="entry-nav-recent-projects"
+        >
+          <Icon name="history" size={18} />
+        </NavButton>
       </div>
       <div className="entry-nav-rail__footer">
         <div className="entry-nav-rail__divider" role="separator" />
+        <NavButton
+          ariaLabel={t('entry.openSettingsTitle')}
+          tooltip={t('entry.openSettingsTitle')}
+          onClick={onOpenSettings}
+          testId="entry-nav-settings"
+        >
+          <Icon name="settings" size={18} />
+        </NavButton>
         <EntryHelpMenu />
       </div>
     </nav>

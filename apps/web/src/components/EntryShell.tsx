@@ -709,6 +709,7 @@ export function EntryShell({
           view={view}
           onViewChange={changeView}
           onNewProject={() => openNewProject()}
+          onOpenSettings={() => onOpenSettings()}
           open={railOpen}
           onClose={() => setRailOpen(false)}
         />
@@ -802,6 +803,51 @@ export function EntryShell({
                 promptTemplates={promptTemplates}
               />
             </div>
+            <div data-testid="entry-view-workspace" data-active={view === 'workspace' ? 'true' : 'false'} {...inactiveViewProps(view === 'workspace')}>
+              <div className="entry-section entry-section--workspace">
+                <header className="entry-section__head">
+                  <h1 className="entry-section__title">{t('entry.navWorkspace')}</h1>
+                </header>
+                <div className="workspace-space-tabs" data-testid="workspace-space-tabs">
+                  <button type="button" className="workspace-space-tabs__tab is-active">
+                    {t('entry.spaceMain')}
+                  </button>
+                  <button type="button" className="workspace-space-tabs__tab">
+                    {t('entry.spacePersonal')}
+                  </button>
+                  <button type="button" className="workspace-space-tabs__tab">
+                    {t('entry.spacePrototype')}
+                  </button>
+                  <button type="button" className="workspace-space-tabs__tab">
+                    {t('entry.spaceDelivery')}
+                  </button>
+                </div>
+                <div className="workspace-project-tabs">
+                  <button
+                    type="button"
+                    className="workspace-project-tabs__tab is-active"
+                    data-testid="workspace-project-tab-owned"
+                  >
+                    {t('workspace.projectsOwned')}
+                  </button>
+                  <button
+                    type="button"
+                    className="workspace-project-tabs__tab"
+                    data-testid="workspace-project-tab-shared"
+                  >
+                    {t('workspace.projectsShared')}
+                  </button>
+                  <button
+                    type="button"
+                    className="workspace-project-tabs__tab workspace-project-tabs__tab--action"
+                    data-testid="workspace-new-project"
+                    onClick={() => openNewProject()}
+                  >
+                    {t('workspace.newProject')}
+                  </button>
+                </div>
+              </div>
+            </div>
             <div data-testid="entry-view-projects" data-active={view === 'projects' ? 'true' : 'false'} {...inactiveViewProps(view === 'projects')}>
               {projectsLoading || skillsLoading || designSystemsLoading ? (
                 <CenteredLoader label={t('common.loading')} />
@@ -830,6 +876,48 @@ export function EntryShell({
                 connectors={connectors}
                 connectorsLoading={connectorsLoading}
               />
+            </div>
+            <div data-testid="entry-view-legacy-projects" data-active={view === 'legacy-projects' ? 'true' : 'false'} {...inactiveViewProps(view === 'legacy-projects')}>
+              {projectsLoading || skillsLoading || designSystemsLoading ? (
+                <CenteredLoader label={t('common.loading')} />
+              ) : (
+                <div className="entry-section">
+                  <header className="entry-section__head">
+                    <h1 className="entry-section__title">{t('entry.navLegacyProjects')}</h1>
+                  </header>
+                  <DesignsTab
+                    projects={projects}
+                    skills={skills}
+                    designSystems={designSystems}
+                    onOpen={onOpenProject}
+                    onOpenLiveArtifact={onOpenLiveArtifact}
+                    onDelete={onDeleteProject}
+                    onRename={onRenameProject}
+                    onNewProject={() => openNewProject()}
+                  />
+                </div>
+              )}
+            </div>
+            <div data-testid="entry-view-recent-projects" data-active={view === 'recent-projects' ? 'true' : 'false'} {...inactiveViewProps(view === 'recent-projects')}>
+              {projectsLoading || skillsLoading || designSystemsLoading ? (
+                <CenteredLoader label={t('common.loading')} />
+              ) : (
+                <div className="entry-section">
+                  <header className="entry-section__head">
+                    <h1 className="entry-section__title">{t('entry.navRecentProjects')}</h1>
+                  </header>
+                  <DesignsTab
+                    projects={projects}
+                    skills={skills}
+                    designSystems={designSystems}
+                    onOpen={onOpenProject}
+                    onOpenLiveArtifact={onOpenLiveArtifact}
+                    onDelete={onDeleteProject}
+                    onRename={onRenameProject}
+                    onNewProject={() => openNewProject()}
+                  />
+                </div>
+              )}
             </div>
             <div data-testid="entry-view-plugins" data-active={view === 'plugins' ? 'true' : 'false'} {...inactiveViewProps(view === 'plugins')}>
               <PluginsView

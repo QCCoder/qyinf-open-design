@@ -121,13 +121,15 @@ test('[P1] entry top navigation matches the current home tab structure', async (
   await expect(page.getByTestId('entry-nav-logo')).toBeVisible();
   await expect(page.getByTestId('entry-nav-home')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByTestId('entry-nav-new-project')).toBeVisible();
-  await expect(page.getByTestId('entry-nav-projects')).toBeVisible();
-  await expect(page.getByTestId('entry-nav-tasks')).toBeVisible();
+  await expect(page.getByTestId('entry-nav-workspace')).toBeVisible();
+  await expect(page.getByTestId('entry-nav-legacy-projects')).toBeVisible();
+  await expect(page.getByTestId('entry-nav-recent-projects')).toBeVisible();
   await expect(page.getByTestId('entry-nav-design-systems')).toBeVisible();
   await expect(page.locator('.entry-nav-rail__group').getByTestId('entry-nav-plugins')).toBeVisible();
   await expect(page.locator('.entry-nav-rail__group').getByTestId('entry-nav-integrations')).toBeVisible();
   await expect(page.locator('.entry-nav-rail__footer').getByTestId('entry-nav-plugins')).toHaveCount(0);
   await expect(page.locator('.entry-nav-rail__footer').getByTestId('entry-nav-integrations')).toHaveCount(0);
+
   await expect(page.getByTestId('home-hero-type-tabs')).toBeVisible();
   await expect(page.getByTestId('home-hero-active-type-chip')).toHaveCount(0);
   await expect(page.getByTestId('home-hero-rail-prototype')).toHaveAttribute('aria-selected', 'false');
@@ -136,6 +138,15 @@ test('[P1] entry top navigation matches the current home tab structure', async (
   await expect(page.getByTestId('plugins-home-pill-category-all')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('plugins-home-pill-category-prototype')).toHaveAttribute('aria-selected', 'false');
   await expect(page.getByTestId('plugins-home-row-subcategory-prototype')).toHaveCount(0);
+
+  await page.getByTestId('entry-nav-workspace').click();
+  await expect(page.getByTestId('entry-nav-space-main')).toBeVisible();
+  await expect(page.getByTestId('entry-nav-space-qiancheng')).toBeVisible();
+  await expect(page.getByTestId('entry-nav-space-prototype')).toBeVisible();
+  await expect(page.getByTestId('entry-nav-space-delivery')).toBeVisible();
+  await expect(page.getByTestId('entry-nav-plugins')).toBeVisible();
+  await expect(page.getByTestId('entry-nav-integrations')).toBeVisible();
+  await expect(page.getByTestId('entry-nav-design-systems')).toBeVisible();
 });
 
 test('[P1] home view exposes the redesigned hero, recent projects, and starters', async ({ page }) => {
