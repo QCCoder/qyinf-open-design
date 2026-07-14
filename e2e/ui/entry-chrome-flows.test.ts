@@ -1,7 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from '@/playwright/suite';
 import { ensureRailOpen } from '@/playwright/rail';
-import type { Page, Request } from '@playwright/test';
+import type { Locator, Page, Request } from '@playwright/test';
 import { applyStandardMocks, fulfillAgentsRoute, STORAGE_KEY } from '@/playwright/mock-factory';
+import { T } from '@/timeouts';
 const LOCAL_CLI_LABEL = /Local CLI|本机 CLI|本地 CLI/i;
 const STARTER_PLUGIN = makeStarterPlugin({
   id: 'localized-plugin',
@@ -36,6 +37,56 @@ const STARTER_PLUGINS = [
     description: 'Import a Figma file into a project.',
   }),
 ] as const;
+const MULTI_FACET_PLUGINS = [
+  makeStarterPlugin({
+    id: 'facet-landing-prototype',
+    title: 'Facet Landing Prototype',
+    mode: 'prototype',
+    tags: ['landing-page'],
+  }),
+  makeStarterPlugin({
+    id: 'facet-app-prototype',
+    title: 'Facet App Prototype',
+    mode: 'prototype',
+    tags: ['app-onboarding'],
+  }),
+  makeStarterPlugin({
+    id: 'image-template-notion-team-dashboard-live-artifact',
+    title: 'Facet Live Artifact',
+    mode: 'prototype',
+    tags: ['live-artifact'],
+  }),
+  makeStarterPlugin({
+    id: 'facet-deck',
+    title: 'Facet Deck',
+    mode: 'deck',
+    tags: ['pitch-deck'],
+  }),
+  makeStarterPlugin({
+    id: 'facet-image',
+    title: 'Facet Image',
+    mode: 'image',
+    tags: ['ui'],
+  }),
+  makeStarterPlugin({
+    id: 'facet-video',
+    title: 'Facet Video',
+    mode: 'video',
+    tags: ['video-template'],
+  }),
+  makeStarterPlugin({
+    id: 'facet-hyperframes',
+    title: 'Facet HyperFrames',
+    mode: 'video',
+    tags: ['hyperframes'],
+  }),
+  makeStarterPlugin({
+    id: 'facet-audio',
+    title: 'Facet Audio',
+    mode: 'audio',
+    tags: ['audio'],
+  }),
+] as const;
 const DESIGN_SYSTEMS = [
   {
     id: 'agentic',
@@ -63,6 +114,8 @@ const DESIGN_SYSTEMS = [
   },
 ] as const;
 
+test.describe.configure({ timeout: T.xlong });
+
 test.beforeEach(async ({ page }) => {
   await applyStandardMocks(page);
 });
@@ -89,7 +142,13 @@ test('[P0] @critical entry chrome exposes the primary home creation surface and 
   await expect(page.locator('.entry-brand')).toHaveCount(0);
   await expect(page.getByTestId('home-hero-input')).toBeVisible();
   await expect(page.getByTestId('home-hero-plus-trigger')).toBeVisible();
-  await expect(page.getByTestId('home-hero-submit')).toBeDisabled();
+  // Empty input can still run the active placeholder-carousel suggestion.
+  await expect(page.getByTestId('home-hero-submit')).toBeEnabled();
+  await expect(page.getByTestId('home-hero-template-picker')).toBeVisible();
+  await expect(page.getByTestId('home-hero-design-system-picker')).toBeVisible();
+  await expect(page.getByTestId('working-dir-picker')).toBeVisible();
+  await expect(page.getByTestId('home-hero-template-section')).toBeVisible();
+  await expect(page.getByTestId('home-hero-blank-project')).toBeVisible();
   const createTabs = page.getByTestId('home-hero-type-tabs');
   await expect(createTabs).toBeVisible();
   await expect(page.getByTestId('home-hero-rail-prototype')).toBeVisible();
@@ -114,6 +173,49 @@ test('[P0] @critical entry chrome exposes the primary home creation surface and 
   await expect(settingsDialog.getByRole('button', { name: /show pet picker/i })).toHaveCount(0);
 });
 
+test('[P0] @critical home hero submit creates a project and lands on a usable workspace', async ({ page }) => {
+  await page.route('**/api/runs', async (route) => {
+    if (route.request().method() !== 'POST') {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      status: 202,
+      contentType: 'application/json',
+      body: '{"runId":"home-entry-workspace-smoke"}',
+    });
+  });
+  await page.route('**/api/runs/*/events', async (route) => {
+    await route.fulfill({
+      status: 200,
+      headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' },
+      body: ['event: end', 'data: {"code":0,"status":"succeeded"}', '', ''].join('\n'),
+    });
+  });
+
+  await gotoEntryHome(page);
+
+  const input = page.getByTestId('home-hero-input');
+  await input.fill('Create a risk dashboard workspace smoke.');
+  await expect(page.getByTestId('home-hero-submit')).toBeEnabled();
+
+  const projectRequestPromise = page.waitForRequest(isCreateProjectRequest);
+  await page.getByTestId('home-hero-submit').click();
+  const projectRequest = await projectRequestPromise;
+  const projectBody = projectRequest.postDataJSON() as {
+    pendingPrompt?: string;
+    metadata?: { kind?: string };
+  };
+  expect(projectBody.pendingPrompt).toBe('Create a risk dashboard workspace smoke.');
+  expect(typeof projectBody.metadata?.kind).toBe('string');
+
+  await expect(page).toHaveURL(/\/projects\//, { timeout: 15_000 });
+  await expect(page.getByTestId('project-title')).toBeVisible();
+  await expect(page.getByTestId('chat-composer')).toBeVisible();
+  await expect(page.getByTestId('chat-composer-input')).toBeVisible();
+  await expect(page.getByTestId('file-workspace')).toBeVisible();
+});
+
 test('[P1] entry top navigation matches the current home tab structure', async ({ page }) => {
   await gotoEntryHome(page);
   await ensureRailOpen(page);
@@ -128,13 +230,13 @@ test('[P1] entry top navigation matches the current home tab structure', async (
   await expect(page.locator('.entry-nav-rail__group').getByTestId('entry-nav-integrations')).toBeVisible();
   await expect(page.locator('.entry-nav-rail__footer').getByTestId('entry-nav-plugins')).toHaveCount(0);
   await expect(page.locator('.entry-nav-rail__footer').getByTestId('entry-nav-integrations')).toHaveCount(0);
+  await expect(page.getByTestId('home-hero-template-picker')).toBeVisible();
+  await expect(page.getByTestId('home-hero-template-section')).toBeVisible();
   await expect(page.getByTestId('home-hero-type-tabs')).toBeVisible();
   await expect(page.getByTestId('home-hero-active-type-chip')).toHaveCount(0);
   await expect(page.getByTestId('home-hero-rail-prototype')).toHaveAttribute('aria-selected', 'false');
   await expect(page.getByTestId('home-hero-footer-options')).toHaveCount(0);
   await expect(page.getByTestId('home-hero-plugin-presets')).toHaveCount(0);
-  await expect(page.getByTestId('plugins-home-pill-category-all')).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByTestId('plugins-home-pill-category-prototype')).toHaveAttribute('aria-selected', 'false');
   await expect(page.getByTestId('plugins-home-row-subcategory-prototype')).toHaveCount(0);
 });
 
@@ -150,7 +252,9 @@ test('[P1] home view exposes the redesigned hero, recent projects, and starters'
   await expect(page.getByTestId('recent-projects-view-all')).toBeVisible();
   await expect(home.getByTestId('plugins-home-section')).toBeVisible();
   await expect(home.getByTestId('plugins-home-browse-registry')).toBeVisible();
+  await expect(home.getByTestId('plugins-home-pill-category-all')).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('home-hero')).toBeVisible();
+  await expect(page.getByTestId('home-templates-hint')).toHaveCount(0);
   await expect(page.getByTestId('entry-nav-home')).toHaveAttribute('aria-current', 'page');
 
   await ensureRailOpen(page);
@@ -228,20 +332,72 @@ test('[P1] design systems page is reachable from entry nav and supports search, 
   await expect(page.getByTestId('design-system-card-agentic')).toHaveCount(0);
   await page.getByTestId('design-systems-surface-all').click();
 
-  await page.getByTestId('design-system-preview-airbnb').click();
-  const preview = page.getByRole('dialog', { name: /Airbnb preview/i });
-  await expect(preview).toBeVisible();
-  await expect(preview.getByRole('tab', { name: /showcase/i })).toHaveAttribute('aria-selected', 'true');
-  await expect(preview.getByRole('tab', { name: /tokens/i })).toBeVisible();
-  await expect(preview.getByRole('button', { name: 'DESIGN.md', exact: true })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(preview).toHaveCount(0);
+  // Master-detail: selecting a list row renders that system in the right
+  // detail pane, where secondary actions live in the header overflow menu.
+  await page.getByTestId('design-system-card-airbnb').click();
+  const detail = page.getByTestId('design-system-detail-airbnb');
+  await expect(detail).toBeVisible();
+  await expect(page.getByTestId('design-kit-view-airbnb')).toBeVisible();
+  await expect(detail).toContainText('Airbnb');
 
-  await page.getByTestId('design-system-select-airbnb').click();
+  await detail.getByTestId('design-kit-more-actions').click();
+  await page.getByRole('menuitem', { name: /Default for new chats/i }).click();
   await expect(page.getByTestId('design-system-card-airbnb')).toContainText(/default/i);
   await expect
     .poll(() => persistedConfigs.at(-1)?.designSystemId)
     .toBe('airbnb');
+});
+
+test('[P1] disabled design systems are filtered from entry creation surfaces', async ({ page }) => {
+  await routeDesignSystems(page);
+  await page.route('**/api/app-config', async (route) => {
+    if (route.request().method() === 'PUT') {
+      await route.fulfill({ json: { ok: true } });
+      return;
+    }
+    if (route.request().method() === 'GET') {
+      await route.fulfill({
+        json: {
+          config: {
+            onboardingCompleted: true,
+            agentId: 'mock',
+            skillId: null,
+            designSystemId: 'agentic',
+            disabledDesignSystems: ['airbnb'],
+            agentModels: {},
+            privacyDecisionAt: 1,
+            telemetry: { metrics: false, content: false, artifactManifest: false },
+          },
+        },
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  await gotoEntryHome(page);
+  await page.getByTestId('home-hero-design-system-trigger').click();
+  const homePicker = page.getByTestId('project-ds-picker-popover');
+  await expect(homePicker.getByTestId('project-ds-picker-option-agentic')).toBeVisible();
+  await expect(homePicker.getByTestId('project-ds-picker-option-airbnb')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  await ensureRailOpen(page);
+  await page.getByTestId('entry-nav-new-project').click();
+  const modal = page.getByTestId('new-project-modal');
+  await expect(modal).toBeVisible();
+  await modal.getByTestId('design-system-trigger').click();
+  await expect(modal.getByRole('option', { name: /Agentic/i })).toBeVisible();
+  await expect(modal.getByRole('option', { name: /Airbnb/i })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(modal).toHaveCount(0);
+
+  await ensureRailOpen(page);
+  await page.getByTestId('entry-nav-design-systems').click();
+  await page.getByRole('tab', { name: 'Official presets' }).click();
+  await expect(page.getByTestId('design-system-card-agentic')).toBeVisible();
+  await expect(page.getByTestId('design-system-card-airbnb')).toHaveCount(0);
 });
 
 test('[P2] entry chrome avoids horizontal overflow on compact desktop width', async ({ page }) => {
@@ -376,6 +532,89 @@ test('[P0] @critical entry execution pill opens the Local CLI and BYOK switcher 
   await expect(page.getByRole('tab', { name: LOCAL_CLI_LABEL })).toBeVisible();
 });
 
+test('[P1] Settings About reads desktop updater status and runs a manual update check', async ({ page }) => {
+  await page.addInitScript(() => {
+    const idleStatus = {
+      arch: 'arm64',
+      capabilities: {
+        canApplyInPlace: false,
+        canDownload: true,
+        canOpenInstaller: true,
+        requiresManualInstall: false,
+      },
+      channel: 'beta',
+      currentVersion: '0.13.4',
+      enabled: true,
+      mode: 'package-launcher',
+      platform: 'darwin',
+      state: 'idle',
+      supported: true,
+    };
+    const checkedStatus = {
+      ...idleStatus,
+      lastCheckedAt: '2026-06-30T00:00:00.000Z',
+      state: 'not-available',
+    };
+    (window as unknown as { __odUpdaterCalls?: string[] }).__odUpdaterCalls = [];
+    (window as unknown as { __od__?: unknown }).__od__ = {
+      version: 2,
+      client: { type: 'desktop', platform: 'darwin', osLocale: 'en-US' },
+      browser: { clearData: async () => ({ ok: true }) },
+      capture: { page: async () => ({ ok: false, reason: 'not mocked' }) },
+      pdf: { print: async () => ({ ok: true }) },
+      pet: { setVisible: () => {} },
+      project: {
+        pickAndImport: async () => ({ ok: false, canceled: true }),
+        pickAndReplaceWorkingDir: async () => ({ ok: false, canceled: true }),
+      },
+      shell: {
+        openExternal: async () => ({ ok: true }),
+        openPath: async () => ({ ok: true }),
+      },
+      updater: {
+        status: async () => idleStatus,
+        check: async () => {
+          (window as unknown as { __odUpdaterCalls: string[] }).__odUpdaterCalls.push('check');
+          return checkedStatus;
+        },
+        download: async () => checkedStatus,
+        install: async () => checkedStatus,
+        quit: async () => ({ ok: true }),
+        subscribe: () => () => {},
+      },
+    };
+  });
+  await page.route('**/api/version', async (route) => {
+    await route.fulfill({
+      json: {
+        version: {
+          version: '0.13.4',
+          channel: 'beta',
+          packaged: true,
+          platform: 'darwin',
+          arch: 'arm64',
+        },
+      },
+    });
+  });
+
+  await gotoEntryHome(page);
+  await page.getByTestId('entry-settings-menu-trigger').click();
+  await page.getByTestId('entry-settings-open-details').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByRole('button', { name: /^About\b/i }).click();
+  await expect(dialog.locator('.settings-about-version-num')).toContainText('0.13.4');
+  await expect(dialog.locator('.settings-about-update-status')).toContainText('Not checked yet');
+
+  await dialog.getByRole('button', { name: 'Check for updates' }).click();
+  await expect(dialog.locator('.settings-about-update-status')).toContainText('You are already on the latest version.');
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __odUpdaterCalls?: string[] }).__odUpdaterCalls ?? []))
+    .toEqual(['check']);
+});
+
 test('[P2] entry help menu exposes community links and topbar routes Use everywhere', async ({ page }) => {
   await gotoEntryHome(page);
 
@@ -384,9 +623,9 @@ test('[P2] entry help menu exposes community links and topbar routes Use everywh
   await page.getByTestId('entry-help-trigger').click();
   const menu = page.locator('.entry-help-popover[role="menu"]');
   await expect(menu).toBeVisible();
-  await expect(menu.getByRole('menuitem', { name: /Follow @nexudotio on X/i })).toHaveAttribute(
+  await expect(menu.getByRole('menuitem', { name: /Follow @OpenDesignHQ on X/i })).toHaveAttribute(
     'href',
-    'https://x.com/nexudotio',
+    'https://x.com/OpenDesignHQ',
   );
   await expect(menu.getByRole('menuitem', { name: /Join Discord/i })).toHaveAttribute(
     'href',
@@ -409,6 +648,61 @@ test('[P2] entry help menu exposes community links and topbar routes Use everywh
   await expect(menu).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
+});
+
+test('[P1] Use everywhere guide uses daemon MCP install info and copies an agent guide', async ({ page }) => {
+  await page.addInitScript(() => {
+    const store: string[] = [];
+    Object.defineProperty(window, '__copiedTexts', {
+      value: store,
+      configurable: true,
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText(text: string) {
+          store.push(text);
+          return Promise.resolve();
+        },
+      },
+      configurable: true,
+    });
+  });
+  await page.route('**/api/mcp/install-info', async (route) => {
+    await route.fulfill({
+      json: {
+        command: '/Applications/Open Design.app/Contents/MacOS/od',
+        args: ['mcp', '--daemon-url', 'http://127.0.0.1:7456'],
+        env: {
+          OD_DATA_DIR: '/Users/test/.open-design',
+        },
+      },
+    });
+  });
+
+  await gotoEntryHome(page);
+  await page.getByTestId('entry-use-everywhere-button').click();
+  await expect(page.getByRole('heading', { name: 'Integrations' })).toBeVisible();
+  await expect(page.getByTestId('integrations-tab-use-everywhere')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+
+  await page.getByTestId('use-everywhere-tab-mcp').click();
+  const mcpSection = page.getByTestId('use-everywhere-section-mcp');
+  await expect(mcpSection).toContainText('/Applications/Open Design.app/Contents/MacOS/od');
+  await expect(mcpSection).toContainText('OD_DATA_DIR');
+
+  await page.getByTestId('use-everywhere-copy-guide').click();
+  await expect(page.getByTestId('use-everywhere-copy-guide')).toContainText(/Copied|已复制|已複製/i);
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __copiedTexts?: string[] }).__copiedTexts?.at(-1) ?? ''))
+    .toContain('/Applications/Open Design.app/Contents/MacOS/od');
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __copiedTexts?: string[] }).__copiedTexts?.at(-1) ?? ''))
+    .toMatch(/http:\/\/127\.0\.0\.1:\d+\/api\/mcp\/install-info/);
+
+  await page.getByTestId('use-everywhere-open-settings').click();
+  await expect(page.getByTestId('integrations-tab-mcp')).toHaveAttribute('aria-selected', 'true');
 });
 
 test('[P2] home topbar overlays close on outside click, Escape, and Settings open', async ({ page }) => {
@@ -498,14 +792,41 @@ test('[P1] home starters can browse registry and use a starter from Home', async
   // collapse button on hover, which would intercept the click).
   await page.getByTestId('entry-nav-home').click();
   await expect(page.getByTestId('home-hero')).toBeVisible();
-  // Community is a gallery now (no inline Use button): open the starter's
-  // detail modal and use it. This starter ships an example query, so the
-  // primary Use button replicates (seeds the prompt) while binding it as the
+  // Details modal use is still covered separately from the gallery inline
+  // Use button. This starter ships an example query, so the
+  // primary Use button loads the prompt while binding it as the
   // active driver; this case only asserts the active-plugin chip, which
   // appears on either Use variant.
-  await page.getByTestId('plugins-home-details-localized-plugin').click({ force: true });
+  await openHomePluginDetails(page, 'localized-plugin', /Localized Plugin/i);
   await page.getByTestId('plugin-details-use-localized-plugin').click();
   await expect(page.getByTestId('home-hero-active-plugin')).toBeVisible();
+});
+
+test('[P1] home starters gallery inline Use applies the starter without opening details', async ({ page }) => {
+  await page.route('**/api/plugins', async (route) => {
+    await route.fulfill({
+      json: {
+        plugins: [STARTER_PLUGIN],
+      },
+    });
+  });
+  await page.route('**/api/plugins/localized-plugin/apply', async (route) => {
+    await route.fulfill({ json: makeApplyResult('localized-plugin') });
+  });
+
+  await gotoEntryHome(page);
+  const home = await revealHomeTemplates(page);
+  const card = home.locator('article.plugins-home__card[data-plugin-id="localized-plugin"]');
+  await expect(card).toBeVisible();
+
+  await card.hover();
+  const useButton = card.getByTestId('plugins-home-use-localized-plugin');
+  await expect(useButton).toBeVisible();
+  await useButton.click();
+
+  await expect(page.getByRole('dialog').filter({ hasText: /Localized Plugin/i })).toHaveCount(0);
+  await expect(page.getByTestId('home-hero-active-plugin')).toBeVisible();
+  await expect(page.getByTestId('home-hero-input')).toHaveText('');
 });
 
 test('[P2] home starters shows the empty catalog state when no plugins are available', async ({ page }) => {
@@ -536,27 +857,86 @@ test('[P2] home starters search and facet filters narrow the visible gallery', a
 
   await gotoEntryHome(page);
 
-  await expect(page.getByTestId('plugins-home-pill-category-all')).toContainText('4');
+  const home = await revealHomeTemplates(page);
+  await expect(home.getByTestId('plugins-home-pill-category-all')).toContainText('4');
 
-  await page.getByTestId('plugins-home-pill-category-deck').click();
-  await expect(page.locator('[data-plugin-id="deck-writer"]')).toBeVisible();
-  await expect(page.locator('[data-plugin-id="figma-importer"]')).toHaveCount(0);
-  await expect(page.locator('[data-plugin-id="localized-plugin"]')).toHaveCount(0);
-  await expect(page.locator('[data-plugin-id="hyperframes-video"]')).toHaveCount(0);
+  await home.getByTestId('plugins-home-pill-category-deck').click({ force: true });
+  await expect(home.locator('[data-plugin-id="deck-writer"]')).toBeVisible();
+  await expect(home.locator('[data-plugin-id="figma-importer"]')).toHaveCount(0);
+  await expect(home.locator('[data-plugin-id="localized-plugin"]')).toHaveCount(0);
+  await expect(home.locator('[data-plugin-id="hyperframes-video"]')).toHaveCount(0);
 
-  await page.getByTestId('plugins-home-pill-category-all').click();
-  await expect(page.locator('[data-plugin-id="figma-importer"]')).toBeVisible();
-  await expect(page.locator('[data-plugin-id="localized-plugin"]')).toBeVisible();
-  await expect(page.locator('[data-plugin-id="hyperframes-video"]')).toBeVisible();
-  await expect(page.locator('[data-plugin-id="deck-writer"]')).toBeVisible();
+  await home.getByTestId('plugins-home-pill-category-all').click({ force: true });
+  await expect(home.locator('[data-plugin-id="figma-importer"]')).toBeVisible();
+  await expect(home.locator('[data-plugin-id="localized-plugin"]')).toBeVisible();
+  await expect(home.locator('[data-plugin-id="hyperframes-video"]')).toBeVisible();
+  await expect(home.locator('[data-plugin-id="deck-writer"]')).toBeVisible();
 
-  const search = page.getByTestId('plugins-home-search');
+  const search = home.getByTestId('plugins-home-search');
   await search.fill('Deck Writer');
-  await expect(page.locator('[data-plugin-id="deck-writer"]')).toBeVisible();
-  await expect(page.locator('[data-plugin-id="localized-plugin"]')).toHaveCount(0);
-  await expect(page.locator('[data-plugin-id="hyperframes-video"]')).toHaveCount(0);
-  await page.getByTestId('plugins-home-search-clear').click();
-  await expect(page.locator('[data-plugin-id="localized-plugin"]')).toBeVisible();
+  await expect(home.locator('[data-plugin-id="deck-writer"]')).toBeVisible();
+  await expect(home.locator('[data-plugin-id="localized-plugin"]')).toHaveCount(0);
+  await expect(home.locator('[data-plugin-id="hyperframes-video"]')).toHaveCount(0);
+  await home.getByTestId('plugins-home-search-clear').click({ force: true });
+  await expect(home.locator('[data-plugin-id="localized-plugin"]')).toBeVisible();
+});
+
+test('[P1] home starters category tabs and subcategory tabs switch the gallery slice', async ({ page }) => {
+  await page.route('**/api/plugins', async (route) => {
+    await route.fulfill({
+      json: {
+        plugins: MULTI_FACET_PLUGINS,
+      },
+    });
+  });
+
+  await gotoEntryHome(page);
+  const home = await revealHomeTemplates(page);
+
+  await expect(home.getByTestId('plugins-home-pill-category-all')).toContainText('8');
+  await expect(home.locator('[data-plugin-id="facet-landing-prototype"]')).toBeVisible();
+  await expect(home.locator('[data-plugin-id="facet-audio"]')).toBeVisible();
+
+  const categoryCases = [
+    ['prototype', 'facet-landing-prototype', 'facet-deck'],
+    ['live-artifact', 'image-template-notion-team-dashboard-live-artifact', 'facet-landing-prototype'],
+    ['deck', 'facet-deck', 'facet-image'],
+    ['image', 'facet-image', 'facet-video'],
+    ['video', 'facet-video', 'facet-hyperframes'],
+    ['hyperframes', 'facet-hyperframes', 'facet-video'],
+    ['audio', 'facet-audio', 'facet-image'],
+  ] as const;
+
+  for (const [category, visibleId, hiddenId] of categoryCases) {
+    const pill = home.getByTestId(`plugins-home-pill-category-${category}`);
+    await pill.scrollIntoViewIfNeeded();
+    await expect(pill).toBeVisible();
+    await pill.click();
+    await expect(pill).toHaveAttribute('aria-selected', 'true');
+    await expect(home.locator(`[data-plugin-id="${visibleId}"]`)).toBeVisible();
+    await expect(home.locator(`[data-plugin-id="${hiddenId}"]`)).toHaveCount(0);
+  }
+
+  await home.getByTestId('plugins-home-pill-category-all').click({ force: true });
+  await expect(home.getByTestId('plugins-home-pill-category-all')).toHaveAttribute('aria-selected', 'true');
+  await expect(home.locator('[data-plugin-id="facet-landing-prototype"]')).toBeVisible();
+  await expect(home.locator('[data-plugin-id="facet-audio"]')).toBeVisible();
+
+  await home.getByTestId('plugins-home-pill-category-prototype').click({ force: true });
+  await expect(home.getByTestId('plugins-home-row-subcategory-prototype')).toBeVisible();
+  await home.getByTestId('plugins-home-pill-subcategory-prototype-landing-marketing').click({ force: true });
+  await expect(home.getByTestId('plugins-home-pill-subcategory-prototype-landing-marketing')).toHaveAttribute('aria-selected', 'true');
+  await expect(home.locator('[data-plugin-id="facet-landing-prototype"]')).toBeVisible();
+  await expect(home.locator('[data-plugin-id="facet-app-prototype"]')).toHaveCount(0);
+
+  await home.getByTestId('plugins-home-pill-subcategory-prototype-app-prototypes').click({ force: true });
+  await expect(home.getByTestId('plugins-home-pill-subcategory-prototype-app-prototypes')).toHaveAttribute('aria-selected', 'true');
+  await expect(home.locator('[data-plugin-id="facet-app-prototype"]')).toBeVisible();
+  await expect(home.locator('[data-plugin-id="facet-landing-prototype"]')).toHaveCount(0);
+
+  await home.getByTestId('plugins-home-pill-subcategory-prototype-all').click({ force: true });
+  await expect(home.locator('[data-plugin-id="facet-landing-prototype"]')).toBeVisible();
+  await expect(home.locator('[data-plugin-id="facet-app-prototype"]')).toBeVisible();
 });
 
 test('[P1] home starters can jump into plugin creation through the registry browse flow', async ({ page }) => {
@@ -591,9 +971,12 @@ test('[P2] home starters search can enter a no-results state and recover with cl
   // `plugins-home-section` and its children are rendered in both the home and
   // plugins views (both stay mounted), so scope to the home view to keep these
   // strict-mode locators unambiguous.
-  const home = page.getByTestId('entry-view-home');
-  await home.getByTestId('plugins-home-pill-category-all').click();
-  await home.getByTestId('plugins-home-search').fill('no-such-starter');
+  const home = await revealHomeTemplates(page);
+  await home.getByTestId('plugins-home-pill-category-all').click({ force: true });
+  const search = home.getByTestId('plugins-home-search');
+  await search.click({ force: true });
+  await search.fill('no-such-starter');
+  await expect(search).toHaveValue('no-such-starter');
   await expect(home.getByTestId('plugins-home-section')).toContainText(
     'No plugins match the current filters.',
   );
@@ -613,18 +996,170 @@ test('[P2] home starters details modal opens from a gallery card and closes on E
 
   await gotoEntryHome(page);
 
-  const card = page.locator('[data-plugin-id="localized-plugin"]').first();
+  const home = await revealHomeTemplates(page);
+  const card = home.locator('[data-plugin-id="localized-plugin"]').first();
   await expect(card).toBeVisible();
-  await card.hover();
-  await page.getByTestId('plugins-home-details-localized-plugin').click({ force: true });
+  await card.click();
 
-  const dialog = page.getByTestId('plugin-details-modal');
+  const dialog = page.getByRole('dialog', { name: /Localized Plugin details/i });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('Localized Plugin');
   await expect(page.getByTestId('plugin-details-use-localized-plugin')).toBeVisible();
 
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
+});
+
+test('[P1] home starters gallery card click opens the large preview detail modal', async ({ page }) => {
+  const htmlPlugin = makeStarterPlugin({
+    id: 'community-gallery-plugin',
+    title: 'Community Gallery Plugin',
+    description: 'A gallery tile fixture with an HTML preview.',
+    mode: 'prototype',
+    featured: true,
+    query: 'Build a {{topic}} prototype.',
+    inputs: [{ name: 'topic', type: 'string', default: 'community gallery' }],
+    previewEntry: './example.html',
+  });
+
+  await page.route('**/api/plugins', async (route) => {
+    await route.fulfill({ json: { plugins: [htmlPlugin] } });
+  });
+  await page.route('**/api/plugins/community-gallery-plugin/preview', async (route) => {
+    await route.fulfill({
+      status: 200,
+      headers: { 'content-type': 'text/html' },
+      body: '<!doctype html><html><body><main><h1>Community Gallery Preview</h1></main></body></html>',
+    });
+  });
+
+  await gotoEntryHome(page);
+  const home = await revealHomeTemplates(page);
+
+  const card = home.locator('article.plugins-home__card[data-plugin-id="community-gallery-plugin"]');
+  await expect(card).toBeVisible();
+  await expect(card).toHaveClass(/plugins-home__card--gallery/);
+  await expect(card).toHaveAttribute('data-preview-kind', 'html');
+  await expect(card.locator('.plugins-home__gallery-frame')).toBeVisible();
+
+  await clickCardAtActionablePoint(page, card);
+  const dialog = page.getByRole('dialog', { name: /Community Gallery Plugin preview/i });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('.ds-modal-stage')).toBeVisible();
+  await expect(dialog.locator('.ds-modal-stage-iframe-scaler iframe')).toBeVisible();
+  await expect(page.getByTestId('plugin-details-use-community-gallery-plugin')).toBeVisible();
+});
+
+test('[P1] home starters gallery duplicate creates a project and exposes the returned file', async ({ page }) => {
+  const htmlPlugin = makeStarterPlugin({
+    id: 'duplicate-gallery-plugin',
+    title: 'Duplicate Gallery Plugin',
+    description: 'A gallery tile fixture that can be duplicated into a project.',
+    mode: 'prototype',
+    featured: true,
+    query: 'Build a {{topic}} prototype.',
+    inputs: [{ name: 'topic', type: 'string', default: 'duplicate gallery' }],
+    previewEntry: './example.html',
+  });
+  const duplicatedProject = {
+    id: 'duplicated-gallery-project',
+    name: 'Duplicate Gallery Plugin',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    metadata: {
+      kind: 'prototype',
+      templateId: 'plugin:duplicate-gallery-plugin',
+      templateLabel: 'Duplicate Gallery Plugin',
+      duplicatedFromPluginId: 'duplicate-gallery-plugin',
+      skipDiscoveryBrief: true,
+    },
+  };
+  const duplicateRequests: Array<{ name?: string }> = [];
+
+  await page.route('**/api/plugins', async (route) => {
+    await route.fulfill({ json: { plugins: [htmlPlugin] } });
+  });
+  await page.route('**/api/plugins/duplicate-gallery-plugin/preview', async (route) => {
+    await route.fulfill({
+      status: 200,
+      headers: { 'content-type': 'text/html' },
+      body: '<!doctype html><html><body><main><h1>Duplicate Gallery Preview</h1></main></body></html>',
+    });
+  });
+  await page.route('**/api/plugins/duplicate-gallery-plugin/duplicate-project', async (route) => {
+    duplicateRequests.push(route.request().postDataJSON() as { name?: string });
+    await route.fulfill({
+      json: {
+        ok: true,
+        sourcePluginId: 'duplicate-gallery-plugin',
+        projectId: duplicatedProject.id,
+        conversationId: 'duplicated-gallery-conversation',
+        relPath: 'example.html',
+        warnings: [],
+      },
+    });
+  });
+  await routeSingleProject(page, duplicatedProject, [
+    {
+      name: 'example.html',
+      path: 'example.html',
+      kind: 'html',
+      size: 92,
+      updatedAt: duplicatedProject.updatedAt,
+    },
+  ]);
+
+  await gotoEntryHome(page);
+  const home = await revealHomeTemplates(page);
+  await duplicatePluginFromDetails(page, 'duplicate-gallery-plugin', /Duplicate Gallery Plugin/i, home);
+
+  await expect
+    .poll(() => duplicateRequests.at(-1)?.name)
+    .toBe('Duplicate Gallery Plugin');
+  await expect(page).toHaveURL(/\/projects\/duplicated-gallery-project/);
+  await expect(page.getByText('example.html', { exact: true })).toBeVisible();
+});
+
+test('[P1] home starters gallery duplicate failure recovers without leaving Home', async ({ page }) => {
+  const htmlPlugin = makeStarterPlugin({
+    id: 'duplicate-failure-plugin',
+    title: 'Duplicate Failure Plugin',
+    description: 'A gallery tile fixture that fails duplicate.',
+    mode: 'prototype',
+    featured: true,
+    previewEntry: './example.html',
+  });
+  const duplicateRequests: Array<{ name?: string }> = [];
+
+  await page.route('**/api/plugins', async (route) => {
+    await route.fulfill({ json: { plugins: [htmlPlugin] } });
+  });
+  await page.route('**/api/plugins/duplicate-failure-plugin/preview', async (route) => {
+    await route.fulfill({
+      status: 200,
+      headers: { 'content-type': 'text/html' },
+      body: '<!doctype html><html><body><main><h1>Duplicate Failure Preview</h1></main></body></html>',
+    });
+  });
+  await page.route('**/api/plugins/duplicate-failure-plugin/duplicate-project', async (route) => {
+    duplicateRequests.push(route.request().postDataJSON() as { name?: string });
+    await route.fulfill({
+      status: 500,
+      json: { error: { code: 'duplicate-failed', message: 'fixture duplicate failure' } },
+    });
+  });
+
+  await gotoEntryHome(page);
+  const home = await revealHomeTemplates(page);
+  await duplicatePluginFromDetails(page, 'duplicate-failure-plugin', /Duplicate Failure Plugin/i, home);
+
+  await expect
+    .poll(() => duplicateRequests.at(-1)?.name)
+    .toBe('Duplicate Failure Plugin');
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator('.home-hero__error')).toContainText('Could not remix this template.');
+  await expect(page.getByTestId('home-hero-input')).toBeVisible();
+  await expect(page.getByTestId('home-hero-submit')).toBeEnabled();
 });
 
 test('[P2] home starters html details modal exposes header actions and closes from the close button', async ({ page }) => {
@@ -651,8 +1186,10 @@ test('[P2] home starters html details modal exposes header actions and closes fr
   });
 
   await gotoEntryHome(page);
-  await page.locator('article.plugins-home__card[data-plugin-id="html-details-plugin"]').hover();
-  await page.getByTestId('plugins-home-details-html-details-plugin').click({ force: true });
+  const home = await revealHomeTemplates(page);
+  const card = home.locator('article.plugins-home__card[data-plugin-id="html-details-plugin"]');
+  await expect(card).toBeVisible();
+  await card.click();
 
   const dialog = page.getByRole('dialog', { name: /HTML Details Plugin preview/i });
   await expect(dialog).toBeVisible();
@@ -727,8 +1264,10 @@ test('[P2] home starters html details modal shows metadata links and supports co
   });
 
   await gotoEntryHome(page);
-  await page.locator('article.plugins-home__card[data-plugin-id="html-metadata-plugin"]').hover();
-  await page.getByTestId('plugins-home-details-html-metadata-plugin').click({ force: true });
+  const home = await revealHomeTemplates(page);
+  const card = home.locator('article.plugins-home__card[data-plugin-id="html-metadata-plugin"]');
+  await expect(card).toBeVisible();
+  await card.click();
 
   const dialog = page.getByRole('dialog', { name: /HTML Metadata Plugin preview/i });
   await expect(dialog).toBeVisible();
@@ -793,12 +1332,12 @@ test('[P1] home starters Use plugin from the details modal applies the plugin to
   const dialog = page.getByRole('dialog', { name: /Detail Use Plugin preview/i });
   await expect(dialog).toBeVisible();
   // This fixture ships an example query, so the primary Use button now
-  // replicates (seeds the prompt). The structure-only path that keeps the
-  // composer freeform lives in the caret menu's "Use plugin only" option.
+  // loads the prompt. The structure-only path that keeps the
+  // composer freeform lives in the caret menu's "Use without prompt" option.
   await page.getByTestId('plugin-details-use-detail-use-plugin-menu').click();
   await page.getByTestId('plugin-details-use-option-detail-use-plugin').click();
   await expect(dialog).toHaveCount(0);
-  // "Use plugin only" routes the plugin as the active driver (its own pipeline
+  // "Use without prompt" routes the plugin as the active driver (its own pipeline
   // applies on submit) and surfaces the active-plugin chip, but does not
   // inject prompt text, so the editor stays empty.
   await expect(page.getByTestId('home-hero-active-plugin')).toBeVisible();
@@ -823,14 +1362,14 @@ test('[P0] @critical home starters Use-plugin-only routes the plugin as the acti
   await expect(input).toHaveText('');
 
   const applyResponsePromise = page.waitForResponse('**/api/plugins/localized-plugin/apply');
-  // Community is a gallery (no inline Use button): open the starter's detail
-  // modal and use it from there. This starter ships an example query, so the
-  // primary Use button now replicates (seeds the prompt) — the structure-only
-  // freeform path lives in the caret menu's "Use plugin only" option.
-  await page.getByTestId('plugins-home-details-localized-plugin').click({ force: true });
+  // Details modal use remains covered separately from the gallery inline
+  // Use button. This starter ships an example query, so the
+  // primary Use button now loads the prompt — the structure-only
+  // freeform path lives in the caret menu's "Use without prompt" option.
+  await openHomePluginDetails(page, 'localized-plugin', /Localized Plugin/i);
   await page.getByTestId('plugin-details-use-localized-plugin-menu').click();
   await page.getByTestId('plugin-details-use-option-localized-plugin').click();
-  // "Use plugin only" routes the starter as the active driver (active-plugin
+  // "Use without prompt" routes the starter as the active driver (active-plugin
   // chip) without seeding the prompt; the user can still type their own brief.
   await expect(page.getByTestId('home-hero-active-plugin')).toBeVisible();
   await expect(input).toHaveText('');
@@ -882,10 +1421,10 @@ test('[P1] home starters route the picked plugin as the active driver from its d
   const starterCard = page.locator('[data-plugin-id="localized-plugin"]').first();
   await starterCard.scrollIntoViewIfNeeded();
   // Community is a gallery: open the starter's detail modal and use it. This
-  // starter ships an example query, so the primary Use button replicates and
-  // binds the plugin as the active driver (active-plugin chip); this case only
+  // starter ships an example query, so the primary Use button loads the prompt
+  // and binds the plugin as the active driver (active-plugin chip); this case only
   // asserts that chip, which appears on either Use variant.
-  await page.getByTestId('plugins-home-details-localized-plugin').click({ force: true });
+  await openHomePluginDetails(page, 'localized-plugin', /Localized Plugin/i);
   await page.getByTestId('plugin-details-use-localized-plugin').click();
   await expect(page.getByTestId('home-hero-active-plugin')).toBeVisible();
 });
@@ -905,14 +1444,13 @@ test('[P0] @critical home starters Use with query carries the hydrated starter p
   await gotoEntryHome(page);
 
   const input = page.getByTestId('home-hero-input');
-  const starterCard = page.locator('[data-plugin-id="localized-plugin"]').first();
-  await starterCard.scrollIntoViewIfNeeded();
-  // Use the starter from its detail modal (gallery has no inline Use). This
-  // starter ships an example query, so the primary Use button replicates: it
-  // routes the plugin as the active run driver AND seeds the hydrated prompt.
+  const home = await revealHomeTemplates(page);
+  // Use the starter from its detail modal; gallery inline Use is covered by a
+  // separate case. This starter ships an example query, so the primary Use button loads the prompt:
+  // it routes the plugin as the active run driver AND seeds the hydrated prompt.
   // We still fill the same brief explicitly to keep the assertion robust to the
   // async apply→seed roundtrip (the value is identical either way).
-  await page.getByTestId('plugins-home-details-localized-plugin').click({ force: true });
+  await openHomePluginDetails(page, 'localized-plugin', /Localized Plugin/i, home);
   await page.getByTestId('plugin-details-use-localized-plugin').click();
   await expect(page.getByTestId('home-hero-active-plugin')).toBeVisible();
   await input.fill('Make a design systems brief.');
@@ -937,13 +1475,276 @@ test('[P0] @critical home starters Use with query carries the hydrated starter p
   expect(typeof projectBody.metadata?.kind).toBe('string');
 });
 
+test('[P0] @critical home plugin input edits are resolved and carried into project creation', async ({ page }) => {
+  const parameterizedPlugin = makeStarterPlugin({
+    id: 'parameterized-deck-plugin',
+    title: 'Parameterized Deck Plugin',
+    mode: 'deck',
+    featured: true,
+    query: 'Draft a {{topic}} deck with {{notes}}.',
+    inputs: [
+      { name: 'topic', type: 'string', default: 'quarterly review' },
+      { name: 'notes', type: 'string', default: 'speaker notes' },
+    ],
+  });
+  const applyBodies: Array<Record<string, unknown>> = [];
+
+  await page.route('**/api/plugins', async (route) => {
+    await route.fulfill({ json: { plugins: [parameterizedPlugin] } });
+  });
+  await page.route('**/api/plugins/parameterized-deck-plugin/apply', async (route) => {
+    const body = route.request().postDataJSON() as { inputs?: Record<string, unknown> };
+    applyBodies.push(body);
+    const result = makeApplyResult(
+      'parameterized-deck-plugin',
+      'Draft a {{topic}} deck with {{notes}}.',
+      body.inputs ?? {},
+    );
+    await route.fulfill({
+      json: {
+        ...result,
+        inputs: parameterizedPlugin.manifest.od.inputs,
+      },
+    });
+  });
+
+  await gotoEntryHome(page);
+  const home = await revealHomeTemplates(page);
+  await home.getByTestId('plugins-home-details-parameterized-deck-plugin').click({ force: true });
+  await page.getByTestId('plugin-details-use-parameterized-deck-plugin').click();
+  await expect(page.getByTestId('home-hero-active-plugin')).toContainText('Parameterized Deck Plugin');
+
+  const input = page.getByTestId('home-hero-input');
+  await expect(input).toContainText('quarterly review');
+  await input.fill('Draft a Liquid Glasses deck with narrated speaker notes.');
+
+  const projectRequestPromise = page.waitForRequest(isCreateProjectRequest);
+  await expect(page.getByTestId('home-hero-submit')).toBeEnabled();
+  await page.getByTestId('home-hero-submit').click();
+
+  const request = await projectRequestPromise;
+  const body = request.postDataJSON() as {
+    pendingPrompt?: string;
+    pluginId?: string;
+    pluginInputs?: Record<string, unknown>;
+    appliedPluginSnapshotId?: string;
+  };
+  expect(body.pluginId).toBe('parameterized-deck-plugin');
+  expect(body.pendingPrompt).toBe('Draft a Liquid Glasses deck with narrated speaker notes.');
+  expect(body.pluginInputs).toMatchObject({
+    topic: 'Liquid Glasses',
+    notes: 'narrated speaker notes',
+  });
+  expect(body.appliedPluginSnapshotId).toBe('snap-parameterized-deck-plugin');
+  expect(applyBodies.at(-1)?.inputs).toMatchObject(body.pluginInputs ?? {});
+});
+
+test('[P0] @critical required home plugin prompt parameters gate submit and bind the project snapshot', async ({ page }) => {
+  const guidedDeckPlugin = makeStarterPlugin({
+    id: 'guided-deck-plugin',
+    title: 'Guided Deck Plugin',
+    mode: 'deck',
+    featured: true,
+    query: 'Draft a {{topic}} deck in {{tone}} with {{speakerNotes}}.',
+    inputs: [
+      { name: 'topic', label: 'Topic', type: 'string', required: true },
+      {
+        name: 'tone',
+        label: 'Tone',
+        type: 'select',
+        required: true,
+        options: ['ink', 'forest'],
+      },
+      {
+        name: 'speakerNotes',
+        label: 'Speaker notes',
+        type: 'string',
+        default: 'include speaker notes',
+      },
+    ],
+  });
+  const applyBodies: Array<Record<string, unknown>> = [];
+
+  await page.route('**/api/plugins', async (route) => {
+    await route.fulfill({ json: { plugins: [guidedDeckPlugin] } });
+  });
+  await page.route('**/api/plugins/guided-deck-plugin/apply', async (route) => {
+    const body = route.request().postDataJSON() as { inputs?: Record<string, unknown> };
+    applyBodies.push(body);
+    await route.fulfill({
+      json: makeApplyResult(
+        'guided-deck-plugin',
+        'Draft a {{topic}} deck in {{tone}} with {{speakerNotes}}.',
+        body.inputs ?? {},
+      ),
+    });
+  });
+
+  await gotoEntryHome(page);
+  const home = await revealHomeTemplates(page);
+  await openHomePluginDetails(page, 'guided-deck-plugin', /Guided Deck Plugin/i, home);
+  await page.getByTestId('plugin-details-use-guided-deck-plugin').click();
+
+  const input = page.getByTestId('home-hero-input');
+  const submit = page.getByTestId('home-hero-submit');
+  await expect(input).toContainText('Topic');
+  await expect(input).toContainText('Tone');
+  await expect(submit).toBeDisabled();
+
+  await input.fill('Draft a Liquid Glasses deck in forest with include speaker notes.');
+  await expect(submit).toBeEnabled();
+
+  const projectRequestPromise = page.waitForRequest(isCreateProjectRequest);
+  await submit.click();
+
+  const request = await projectRequestPromise;
+  const body = request.postDataJSON() as {
+    pendingPrompt?: string;
+    pluginId?: string;
+    pluginInputs?: Record<string, unknown>;
+    appliedPluginSnapshotId?: string;
+  };
+  expect(body.pluginId).toBe('guided-deck-plugin');
+  expect(body.pendingPrompt).toContain('Liquid Glasses');
+  expect(body.pendingPrompt).toContain('forest');
+  expect(body.pluginInputs).toMatchObject({
+    topic: 'Liquid Glasses',
+    tone: 'forest',
+  });
+  expect(body.appliedPluginSnapshotId).toBe('snap-guided-deck-plugin');
+  expect(applyBodies.at(-1)?.inputs).toMatchObject(body.pluginInputs ?? {});
+});
+
+test('[P0] @critical home composer routes free-form prompts through the design router by default', async ({ page }) => {
+  await gotoEntryHome(page);
+
+  await expect(page.getByTestId('session-mode-trigger')).toHaveAttribute('aria-label', 'Design mode');
+
+  const input = page.getByTestId('home-hero-input');
+  const prompt =
+    'Turn this into an infographic: "5 habits of effective code reviewers — read the PR description first, review tests before implementation"';
+  await input.fill(prompt);
+
+  const projectRequestPromise = page.waitForRequest(isCreateProjectRequest);
+  await page.getByTestId('home-hero-submit').click();
+
+  const request = await projectRequestPromise;
+  const body = request.postDataJSON() as {
+    name?: string;
+    pendingPrompt?: string;
+    conversationMode?: string;
+    pluginId?: string | null;
+    metadata?: { kind?: string };
+  };
+  expect(body.name).toBe('Infographic 5 Habits Effective Code Reviewers');
+  expect(body.pendingPrompt).toBe(prompt);
+  expect(body.conversationMode).toBe('design');
+  expect(body.pluginId).toBe('od-default');
+  expect(body.metadata?.kind).toBe('other');
+});
+
+test('[P0] @critical home working directory creates the project with linked dirs instead of importing files', async ({ page }) => {
+  const workingDir = '/Users/mac/Projects/Dashboard-UI-Liquid-Glass';
+  await page.route('**/api/recent-dirs', async (route) => {
+    await route.fulfill({ json: { dirs: [workingDir] } });
+  });
+  await page.route('**/api/dialog/open-folder', async (route) => {
+    await route.fulfill({ json: { path: workingDir } });
+  });
+  await page.route('**/api/app-config', async (route) => {
+    if (route.request().method() === 'PUT') {
+      await route.fulfill({
+        json: {
+          config: {
+            recentLinkedDirs: [workingDir],
+          },
+        },
+      });
+      return;
+    }
+    await route.fallback();
+  });
+
+  await gotoEntryHome(page);
+
+  await page.getByTestId('working-dir-trigger').click();
+  await page.getByTestId('working-dir-pick').click();
+  await expect(page.getByTestId('working-dir-trigger')).toContainText('Dashboard-UI-Liquid-Glass');
+
+  const input = page.getByTestId('home-hero-input');
+  await input.fill('Create a premium dashboard for operations review.');
+
+  const projectRequestPromise = page.waitForRequest(isCreateProjectRequest);
+  await page.getByTestId('home-hero-submit').click();
+
+  const request = await projectRequestPromise;
+  const body = request.postDataJSON() as {
+    metadata?: { linkedDirs?: string[]; baseDir?: string; userWorkingDir?: string };
+    pendingPrompt?: string;
+    conversationMode?: string;
+  };
+  expect(body.pendingPrompt).toBe('Create a premium dashboard for operations review.');
+  expect(body.conversationMode).toBe('design');
+  expect(body.metadata?.linkedDirs).toEqual([workingDir]);
+  expect(body.metadata?.baseDir).toBeUndefined();
+  expect(body.metadata?.userWorkingDir).toBeUndefined();
+});
+
+test('[P0] @critical clearing the home working directory removes linked dirs from project creation', async ({ page }) => {
+  const workingDir = '/Users/mac/Projects/Dashboard-UI-Liquid-Glass';
+  await page.route('**/api/recent-dirs', async (route) => {
+    await route.fulfill({ json: { dirs: [workingDir] } });
+  });
+  await page.route('**/api/dialog/open-folder', async (route) => {
+    await route.fulfill({ json: { path: workingDir } });
+  });
+  await page.route('**/api/app-config', async (route) => {
+    if (route.request().method() === 'PUT') {
+      await route.fulfill({
+        json: {
+          config: {
+            recentLinkedDirs: [workingDir],
+          },
+        },
+      });
+      return;
+    }
+    await route.fallback();
+  });
+
+  await gotoEntryHome(page);
+
+  await page.getByTestId('working-dir-trigger').click();
+  await page.getByTestId('working-dir-pick').click();
+  await expect(page.getByTestId('working-dir-trigger')).toContainText('Dashboard-UI-Liquid-Glass');
+
+  await page.getByTestId('working-dir-trigger').click();
+  await page.getByTestId('working-dir-clear').click();
+  await expect(page.getByTestId('working-dir-trigger')).toContainText('Select working directory');
+
+  await page.getByTestId('home-hero-input').fill('Create a premium dashboard without local folder context.');
+
+  const projectRequestPromise = page.waitForRequest(isCreateProjectRequest);
+  await page.getByTestId('home-hero-submit').click();
+
+  const request = await projectRequestPromise;
+  const body = request.postDataJSON() as {
+    metadata?: { linkedDirs?: string[]; baseDir?: string; userWorkingDir?: string };
+    pendingPrompt?: string;
+  };
+  expect(body.pendingPrompt).toBe('Create a premium dashboard without local folder context.');
+  expect(body.metadata?.linkedDirs).toBeUndefined();
+  expect(body.metadata?.baseDir).toBeUndefined();
+  expect(body.metadata?.userWorkingDir).toBeUndefined();
+});
+
 test('[P0] @critical home hero input keeps Shift+Enter as a newline and submits on Enter', async ({ page }) => {
   await gotoEntryHome(page);
 
   const input = page.getByTestId('home-hero-input');
   const submit = page.getByTestId('home-hero-submit');
 
-  await expect(submit).toBeDisabled();
+  await expect(submit).toBeEnabled();
   await input.click();
   await input.fill('Line one');
   await input.press('Shift+Enter');
@@ -996,12 +1797,56 @@ test('[P1] home hero @ mention picker opens and Enter applies the highlighted pl
   await expect(input).toHaveText('@Localized Plugin');
 });
 
+test('[P1] disabled skills are filtered from the home hero mention picker', async ({ page }) => {
+  await page.route('**/api/skills', async (route) => {
+    await route.fulfill({
+      json: {
+        skills: [
+          skillSummary('enabled-home-skill', 'Enabled Home Skill', 'prototype', 'web', []),
+          skillSummary('disabled-home-skill', 'Disabled Home Skill', 'prototype', 'web', []),
+        ],
+      },
+    });
+  });
+  await page.route('**/api/app-config', async (route) => {
+    if (route.request().method() !== 'GET') {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      json: {
+        config: {
+          onboardingCompleted: true,
+          agentId: 'mock',
+          skillId: null,
+          disabledSkills: ['disabled-home-skill'],
+          agentModels: {},
+          privacyDecisionAt: 1,
+          telemetry: { metrics: false, content: false, artifactManifest: false },
+        },
+      },
+    });
+  });
+
+  await gotoEntryHome(page);
+
+  const input = page.getByTestId('home-hero-input');
+  await input.click();
+  await input.fill('@skill');
+
+  const picker = page.getByTestId('home-hero-plugin-picker');
+  await expect(picker).toBeVisible();
+  await picker.getByRole('tab', { name: /Skills/i }).click();
+  await expect(picker.getByRole('option', { name: /Enabled Home Skill/i })).toBeVisible();
+  await expect(picker.getByRole('option', { name: /Disabled Home Skill/i })).toHaveCount(0);
+});
+
 test('[P0] @critical home hero attachment input stages files, enables submit, and supports removal', async ({ page }) => {
   await gotoEntryHome(page);
 
   const input = page.getByTestId('home-hero-file-input');
   const submit = page.getByTestId('home-hero-submit');
-  await expect(submit).toBeDisabled();
+  await expect(submit).toBeEnabled();
 
   await input.setInputFiles({
     name: 'brief.txt',
@@ -1016,7 +1861,7 @@ test('[P0] @critical home hero attachment input stages files, enables submit, an
 
   await page.getByRole('button', { name: /Remove brief\.txt/i }).click();
   await expect(staged).toHaveCount(0);
-  await expect(submit).toBeDisabled();
+  await expect(submit).toBeEnabled();
 });
 
 test('[P0] @critical home hero attachment-only submit uploads the file and sends it with the first message', async ({ page }) => {
@@ -1119,20 +1964,138 @@ test('[P1] rail can be collapsed again on coarse-pointer / non-hover devices', a
   // Without a hover, the collapse control must still be visible and tappable,
   // and tapping it must actually fold the rail back.
   const collapse = page.getByTestId('entry-nav-collapse');
+  await collapse.focus();
   await expect(collapse).toBeVisible();
   await collapse.click();
   await expect(page.locator('.entry')).not.toHaveClass(/entry--rail-open/);
 });
 
 async function gotoEntryHome(page: Page) {
-  await page.goto('/');
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByText('Loading Open Design…').waitFor({ state: 'hidden', timeout: T.long });
   const privacyDialog = page.getByRole('dialog').filter({ hasText: 'Help us improve Open Design' });
   if (await privacyDialog.isVisible()) {
     await privacyDialog.getByRole('button', { name: /I get it|not now|got it|don't share/i }).click();
     await expect(privacyDialog).toHaveCount(0);
   }
+  if (!(await page.getByTestId('home-hero').isVisible().catch(() => false))) {
+    const homeWorkspaceTab = page.getByRole('tab', { name: /^Home$/ }).first();
+    if (await homeWorkspaceTab.isVisible().catch(() => false)) {
+      await homeWorkspaceTab.click();
+    } else if (await page.getByTestId('entry-nav-home').isVisible().catch(() => false)) {
+      await page.getByTestId('entry-nav-home').click();
+    }
+  }
   await expect(page.getByTestId('home-hero')).toBeVisible();
   await expect(page.getByTestId('home-hero-input')).toBeVisible();
+}
+
+async function revealHomeTemplates(page: Page) {
+  const home = page.locator('[data-testid="entry-view-home"][data-active="true"]');
+  const section = home.getByTestId('plugins-home-section');
+  const hint = home.getByTestId('home-templates-hint');
+  if (await hint.count()) {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      if (await home.locator('.home-templates-reveal').evaluate((node) => node.classList.contains('is-revealed')).catch(() => false)) break;
+      await page.mouse.wheel(0, 900);
+      await page.waitForTimeout(120);
+    }
+    if (!(await home.locator('.home-templates-reveal').evaluate((node) => node.classList.contains('is-revealed')).catch(() => false))) {
+      await hint.scrollIntoViewIfNeeded();
+      await expect(hint).toBeVisible();
+      await hint.click();
+    }
+    await expect(home.locator('.home-templates-reveal')).toHaveClass(/is-revealed/);
+    await expect(home.locator('.home-templates-reveal__body')).not.toHaveAttribute('inert', '');
+    await page.waitForTimeout(450);
+  }
+  await expect(section).toBeVisible();
+  await page.locator('.entry-main--scroll').evaluate((node) => {
+    node.scrollTop = node.scrollHeight;
+  });
+  return home;
+}
+
+async function openHomePluginDetails(
+  page: Page,
+  pluginId: string,
+  name: RegExp,
+  scopedHome = page.locator('[data-testid="entry-view-home"][data-active="true"]'),
+) {
+  let home = scopedHome;
+  let card = home.locator(`article.plugins-home__card[data-plugin-id="${pluginId}"]`).first();
+  if (!(await card.isVisible().catch(() => false))) {
+    home = await revealHomeTemplates(page);
+    card = home.locator(`article.plugins-home__card[data-plugin-id="${pluginId}"]`).first();
+  }
+  await expect(card).toBeVisible();
+  await clickCardAtActionablePoint(page, card);
+  const dialog = page.getByRole('dialog').filter({ hasText: name });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+async function duplicatePluginFromDetails(
+  page: Page,
+  pluginId: string,
+  name: RegExp,
+  scopedHome = page.locator('[data-testid="entry-view-home"][data-active="true"]'),
+) {
+  const dialog = await openHomePluginDetails(page, pluginId, name, scopedHome);
+  await dialog.getByTestId(`plugin-details-use-${pluginId}-menu`).click();
+  await page.getByTestId(`plugin-details-duplicate-${pluginId}`).click();
+}
+
+async function clickCardAtActionablePoint(page: Page, card: Locator) {
+  await scrollCardIntoActionableView(card);
+  await expect
+    .poll(async () => {
+      return (await getCardActionablePoint(card)) !== null;
+    }, { timeout: 5_000 })
+    .toBe(true);
+  const point = await getCardActionablePoint(card);
+  if (!point) {
+    throw new Error('Plugin card did not expose an actionable click point.');
+  }
+  await page.mouse.click(point.x, point.y);
+}
+
+async function getCardActionablePoint(card: Locator) {
+  return card.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const points = [
+      { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+      { x: rect.left + 24, y: rect.top + 24 },
+      { x: rect.right - 24, y: rect.bottom - 24 },
+    ];
+    for (const point of points) {
+      if (
+        point.x < 0 ||
+        point.y < 0 ||
+        point.x > window.innerWidth ||
+        point.y > window.innerHeight
+      ) {
+        continue;
+      }
+      const hit = document.elementFromPoint(point.x, point.y);
+      if (hit && element.contains(hit)) {
+        return point;
+      }
+    }
+    return null;
+  });
+}
+
+async function scrollCardIntoActionableView(card: Locator) {
+  await card.evaluate((element) => {
+    const scroller = element.closest('.entry-main--scroll');
+    if (!(scroller instanceof HTMLElement)) {
+      element.scrollIntoView({ block: 'end', inline: 'center' });
+      return;
+    }
+    scroller.scrollTop = scroller.scrollHeight;
+    element.scrollIntoView({ block: 'nearest', inline: 'center' });
+  });
 }
 
 async function createProject(page: Page, name: string) {
@@ -1148,6 +2111,80 @@ async function createProject(page: Page, name: string) {
   });
   expect(response.ok(), await response.text()).toBeTruthy();
   return response.json() as Promise<{ project: { id: string; name: string } }>;
+}
+
+async function routeSingleProject(
+  page: Page,
+  project: {
+    id: string;
+    name: string;
+    createdAt: number;
+    updatedAt: number;
+    metadata?: Record<string, unknown>;
+  },
+  files: Array<{ name: string; path: string; kind: string; size: number; updatedAt: number }>,
+) {
+  await page.route(`**/api/projects/${project.id}`, async (route) => {
+    if (route.request().method() !== 'GET') {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({ json: { project } });
+  });
+  await page.route(`**/api/projects/${project.id}/files`, async (route) => {
+    if (route.request().method() !== 'GET') {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({ json: { files } });
+  });
+  await page.route(`**/api/projects/${project.id}/conversations`, async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ json: { conversations: [] } });
+      return;
+    }
+    if (route.request().method() === 'POST') {
+      await route.fulfill({
+        json: {
+          conversation: {
+            id: `${project.id}-conversation`,
+            projectId: project.id,
+            title: null,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          },
+        },
+      });
+      return;
+    }
+    await route.continue();
+  });
+  for (const file of files) {
+    await page.route(`**/api/projects/${project.id}/files/${file.path}`, async (route) => {
+      if (route.request().method() !== 'GET') {
+        await route.continue();
+        return;
+      }
+      await route.fulfill({
+        json: {
+          file: {
+            ...file,
+            content: '<!doctype html><html><body><h1>Duplicated project</h1></body></html>',
+          },
+        },
+      });
+    });
+    await page.route(`**/api/projects/${project.id}/raw/${file.path}`, async (route) => {
+      if (route.request().method() !== 'GET') {
+        await route.continue();
+        return;
+      }
+      await route.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html><html><body><h1>Duplicated project</h1></body></html>',
+      });
+    });
+  }
 }
 
 async function routeDesignSystems(page: Page) {
@@ -1203,7 +2240,11 @@ function isCreateProjectRequest(request: Request): boolean {
 // Minimal `/api/plugins/:id/apply` response for routing a picked plugin as
 // the active driver. The Home composer only needs a resolvable snapshot id
 // plus the echoed query/inputs to bind the plugin on submit.
-function makeApplyResult(pluginId: string, query = 'Make a design systems brief.') {
+function makeApplyResult(
+  pluginId: string,
+  query = 'Make a design systems brief.',
+  appliedInputs: Record<string, unknown> = {},
+) {
   return {
     ok: true,
     query,
@@ -1219,7 +2260,7 @@ function makeApplyResult(pluginId: string, query = 'Make a design systems brief.
       pluginId,
       pluginVersion: '1.0.0',
       manifestSourceDigest: 'a'.repeat(64),
-      inputs: {},
+      inputs: appliedInputs,
       resolvedContext: { items: [] },
       capabilitiesGranted: ['prompt:inject'],
       capabilitiesRequired: ['prompt:inject'],
@@ -1232,6 +2273,35 @@ function makeApplyResult(pluginId: string, query = 'Make a design systems brief.
       status: 'fresh',
     },
     projectMetadata: {},
+  };
+}
+
+function skillSummary(
+  id: string,
+  name: string,
+  mode: 'prototype' | 'deck' | 'image',
+  surface: 'web' | 'image',
+  defaultFor: string[],
+) {
+  return {
+    id,
+    name,
+    description: `${name} fixture for entry coverage.`,
+    triggers: [],
+    mode,
+    surface,
+    platform: 'desktop',
+    scenario: 'qa',
+    previewType: 'html',
+    designSystemRequired: mode !== 'image',
+    defaultFor,
+    upstream: null,
+    featured: null,
+    fidelity: null,
+    speakerNotes: null,
+    animations: null,
+    hasBody: true,
+    examplePrompt: '',
   };
 }
 
@@ -1260,7 +2330,14 @@ function makeStarterPlugin({
   featured?: boolean;
   tags?: string[];
   query?: string;
-  inputs?: Array<{ name: string; type: string; default?: string }>;
+  inputs?: Array<{
+    name: string;
+    type: string;
+    default?: string;
+    label?: string;
+    required?: boolean;
+    options?: string[];
+  }>;
   previewEntry?: string;
   authorName?: string;
   authorUrl?: string;

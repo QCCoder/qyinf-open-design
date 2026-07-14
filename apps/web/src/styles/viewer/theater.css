@@ -341,8 +341,8 @@
   overflow: visible;
 }
 .assistant-copy-button:hover {
-  background: var(--bg-subtle);
-  border-color: var(--border);
+  background: color-mix(in srgb, var(--text-muted) 10%, transparent);
+  border-color: transparent;
   color: var(--text-strong);
 }
 .assistant-copy-button:disabled {
@@ -379,8 +379,8 @@
   overflow: visible;
 }
 .assistant-feedback-button:hover {
-  background: var(--bg-subtle);
-  border-color: var(--border);
+  background: color-mix(in srgb, var(--text-muted) 10%, transparent);
+  border-color: transparent;
   color: var(--text-strong);
 }
 .assistant-feedback-button[data-selected="true"] {
@@ -788,6 +788,11 @@
   background: var(--bg);
   border-bottom: 1px solid var(--border-soft);
   box-shadow: var(--shadow-sm);
+}
+.prompt-templates-panel > .tab-panel-toolbar > .prompt-templates-toolbar-control {
+  width: auto;
+  flex: 0 0 auto;
+  max-width: 100%;
 }
 .prompt-templates-count {
   margin-left: auto;
