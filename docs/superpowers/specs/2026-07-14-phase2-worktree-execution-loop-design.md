@@ -1,34 +1,50 @@
-# Phase 2 Worktree Execution Loop Design
+# Phase 2 Worktree Execution Loop 设计
 
-Date: 2026-07-14
-Status: approved design draft
-Scope: Workspace Backlog Loop Agent Phase 2
+日期：2026-07-14
+状态：已确认的设计草案
+范围：Workspace Backlog Loop Agent Phase 2
 
-## Purpose
+## 目标
 
-Phase 2 turns an approved `DesignPlan` into a controlled code execution attempt. It adds a Loop-specific execution runtime that creates isolated worktrees, runs an implementation agent, validates changes, commits one change per affected repository, pushes execution branches, records delivery evidence, and cleans up successful worktrees.
+Phase 2 的目标是把一个已经通过 Review Gate 的 `DesignPlan`，变成一次受控的代码执行尝试。
 
-The phase keeps the Review Gate as the hard boundary: no `ExecutionTask`, worktree, code modification, commit, or push may be created for an unapproved design plan.
+这一阶段会新增 Loop 专属执行运行时，用来：创建隔离 worktree、运行实施 agent、验证改动、给每个受影响仓库生成一个 commit、推送执行分支、记录交付证据，并在成功后清理本地 worktree。
 
-## Decisions
+Review Gate 仍然是硬边界：未批准的设计计划不能创建 `ExecutionTask`，不能创建 worktree，不能修改代码，不能 commit，也不能 push。
 
-- Implement the full Phase 2 shape, but deliver it in slices.
-- Use a Loop-specific execution runner instead of exposing execution through `/api/runs`.
-- Store execution worktrees under the daemon data root.
-- Use repository binding settings for `baseBranch` and `pushRemote`; defaults are `master` and `origin`.
-- Create execution branches from the configured base branch and push them to the configured remote.
-- For multi-repository execution, each affected code repository gets the same execution branch name, its own worktree, one commit, and one push result.
-- Run validation commands derived from the approved design plan and agent suggestions, subject to an allowlist and worktree-only cwd constraints.
-- Commit and push each repository only after that repository run validation passes.
-- On validation failure, do not commit or push; keep the worktree and record diff, command output, and failure evidence.
-- On success, clean up the local execution worktree after the branch is pushed.
-- Do not create PRs or MRs automatically. Humans handle PR/MR creation from the pushed branch.
+## 已确认决策
 
-## Architecture
+- Phase 2 按完整闭环设计，但分 slice 实施。
+- 使用 Loop 专属 execution runner，不把 `/api/runs` 作为执行模型。
+- execution worktree 存在 daemon data root 下面。
+- repository binding 增加执行配置：`baseBranch` 和 `pushRemote`，默认分别是 `master` 和 `origin`。
+- 执行分支从配置的 base branch 拉出，并推送到配置的 remote。
+- 多仓库执行时，每个受影响 code repo 使用同一个执行分支名，各自有自己的 worktree、commit 和 push 结果。
+- 验证命令来自已批准 Design Plan 的 acceptance/testing 字段，以及 agent 的建议命令；但所有命令必须经过 allowlist 和 cwd 限制。
+- 每个 repo 只有在该 repo 的验证通过后，才允许 commit 和 push。
+- 验证失败时，不 commit、不 push；保留 worktree，并记录 diff、命令输出和失败证据。
+- 成功 push 后，清理本地 execution worktree。
+- 不自动创建 PR/MR。系统只推送远端分支，PR/MR 后续由人手动处理。
 
-Phase 2 adds a `Loop Execution Runtime` beside the existing Loop backlog, review, repository, and skill modules. It owns execution persistence, worktree orchestration, execution-agent lifecycle, validation, commit, push, cleanup, events, and delivery summaries.
+## 总体架构
 
-The runtime may reuse existing low-level runtime discovery, prompt composition, and process-spawn helpers where appropriate, but it must not use `/api/runs` as its public state model. Execution state is persisted as `ExecutionTask` and related execution records.
+Phase 2 在现有 Loop backlog、review、repo、skill 模块旁边新增一个 **Loop Execution Runtime**。
+
+它负责：
+
+- execution 持久化
+- worktree 编排
+- execution agent 生命周期
+- validation
+- commit
+- push
+- cleanup
+- events
+- delivery summary
+
+它可以复用已有 runtime detection、prompt 组装和进程启动工具，但不能把 `/api/runs` 暴露成执行状态模型。执行状态以 `ExecutionTask` 及其关联记录为准。
+
+对象关系：
 
 ```text
 DesignPlan(approved_for_execution)
@@ -42,13 +58,13 @@ DesignPlan(approved_for_execution)
       -> DeliverySummary
 ```
 
-## Data model
+## 数据模型
 
 ### `execution_tasks`
 
-Tracks one attempt to execute an approved design plan.
+表示一次对已批准设计计划的执行尝试。
 
-Key fields:
+关键字段：
 
 - `id`
 - `workspace_id`
@@ -63,7 +79,7 @@ Key fields:
 - `started_at`
 - `completed_at`
 
-Primary statuses:
+主要状态：
 
 ```text
 queued
@@ -78,11 +94,24 @@ blocked
 canceled
 ```
 
+含义：
+
+- `queued`：已创建，等待开始。
+- `preparing_worktrees`：正在准备 git worktree 和执行分支。
+- `running_agent`：agent 正在实施代码改动。
+- `validating`：正在运行验证命令。
+- `committing`：正在创建 commit。
+- `pushing`：正在推送远端分支。
+- `delivered`：所有目标 repo 都已验证、commit、push 成功。
+- `failed`：实施或验证失败。
+- `blocked`：环境、权限、仓库配置、分支或目标 repo 不明确导致无法继续。
+- `canceled`：用户取消。
+
 ### `execution_repository_runs`
 
-Tracks per-repository execution state.
+表示一次 execution task 下，某个 repo 的执行状态。
 
-Key fields:
+关键字段：
 
 - `id`
 - `execution_task_id`
@@ -100,11 +129,13 @@ Key fields:
 - `created_at`
 - `completed_at`
 
+多仓库执行时，一个 `ExecutionTask` 会有多条 `execution_repository_runs`。
+
 ### `execution_validation_runs`
 
-Tracks each validation command and result.
+记录每条验证命令及其结果。
 
-Key fields:
+关键字段：
 
 - `id`
 - `execution_task_id`
@@ -121,9 +152,9 @@ Key fields:
 
 ### `execution_events`
 
-Stores append-only execution timeline events for SSE, audit, debugging, and UI timelines.
+追加式事件表，用于 SSE、审计、调试和 Web 时间线。
 
-Examples:
+事件示例：
 
 - `execution_created`
 - `worktree_preparing`
@@ -140,53 +171,53 @@ Examples:
 - `execution_blocked`
 - `execution_canceled`
 
-## Repository selection
+## 目标 repo 选择
 
-Execution targets code repositories only. Knowledge repositories can be used as context but cannot receive code changes.
+execution 只能修改 code repo。knowledge repo 可以作为上下文，但不能作为代码修改目标。
 
-Target resolution order:
+目标 repo 解析顺序：
 
-1. Repositories explicitly identified by the approved design plan.
-2. Repositories inferred from implementation scope and workspace bindings.
-3. If there is exactly one workspace code repository, use it.
-4. If multiple code repositories exist and the design plan does not identify targets, mark the execution task `blocked` and ask for an explicit repository selection in a later retry.
+1. 优先使用 approved Design Plan 中明确指出的 repo。
+2. 如果 Design Plan 的 implementation scope 能推断出 repo，则使用推断结果。
+3. 如果 workspace 只有一个 code repo，则默认使用它。
+4. 如果 workspace 有多个 code repo，但 Design Plan 没有明确目标 repo，则 execution task 进入 `blocked`，等待用户或后续 UI 明确选择 repo 后再 retry。
 
-## Git strategy
+## Git 策略
 
-### Binding configuration
+### Repository Binding 执行配置
 
-Repository bindings gain execution-related configuration:
+Repository Binding 新增两个执行相关配置：
 
-- `baseBranch`, default `master`
-- `pushRemote`, default `origin`
+- `baseBranch`，默认 `master`
+- `pushRemote`，默认 `origin`
 
-The runner does not silently guess `main` when `master` is missing. If the configured base branch cannot be fetched, the repository run becomes `blocked` with a clear failure reason.
+runner 不自动猜 `main`。如果配置的 base branch 拉不到，repo run 进入 `blocked`，并记录清楚原因。
 
-### Branch naming
+### 执行分支命名
 
-Default branch format:
+默认分支名：
 
 ```text
 loop/<workspaceSlug>/<requirementId>-<shortTitle>
 ```
 
-Example:
+示例：
 
 ```text
 loop/demo/br_123-add-login
 ```
 
-If the branch already exists or conflicts, append a short execution id:
+如果分支名冲突，追加短 execution id：
 
 ```text
 loop/demo/br_123-add-login-exe_ab12
 ```
 
-All repositories in the same execution task use the same branch name when possible.
+同一个 execution task 下的多个 repo 尽量使用同一个分支名，方便后续人工创建 PR/MR。
 
-### Worktree location
+### Worktree 路径
 
-Worktrees live under the daemon data root:
+worktree 必须放在 daemon data root 下：
 
 ```text
 OD_DATA_DIR/
@@ -195,23 +226,25 @@ OD_DATA_DIR/
       worktrees/<repositoryId>/
 ```
 
-The runner must derive this path from the daemon-resolved runtime data root, not from cwd or package-relative defaults.
+runner 必须从 daemon 已解析的 runtime data root 推导路径，不能从 cwd 或包相对路径猜数据目录。
 
-### Worktree preparation
+### Worktree 准备流程
 
-For each target repository:
+每个目标 repo：
 
-1. Refresh or fetch the bound repository.
-2. Resolve `<pushRemote>/<baseBranch>`.
-3. Record `base_revision`.
-4. Create a git worktree at the execution worktree path.
-5. Create or check out the execution branch in that worktree.
+1. refresh/fetch 绑定仓库。
+2. 解析 `<pushRemote>/<baseBranch>`。
+3. 记录 `base_revision`。
+4. 在 execution worktree path 创建 git worktree。
+5. 在该 worktree 里创建或切换到 execution branch。
 
-### Commit and push
+### Commit 和 push
 
-After validation passes for a repository run, the runner creates exactly one commit for that repository run. Multi-repository execution is tracked per repository: one repository may commit and push while another later fails or blocks. The overall execution task is `delivered` only when every target repository run has pushed successfully; otherwise it records the partial delivery state and the failing repository evidence.
+每个 repo run 验证通过后，runner 给该 repo 创建一个 commit。
 
-Commit message format:
+多仓库执行按 repo 分别跟踪：一个 repo 可以先 commit/push 成功，另一个 repo 后面失败或 blocked。只有所有目标 repo 都 push 成功，整体 execution task 才是 `delivered`；否则需要记录部分交付状态和失败 repo 的证据。
+
+commit message 格式：
 
 ```text
 <requirement title>
@@ -221,24 +254,26 @@ Requirement: <requirementId>
 Design plan: <designPlanId>
 ```
 
-Then push:
+push 命令：
 
 ```text
 git push <pushRemote> <branchName>
 ```
 
-Delivery includes remote branch, pushed ref, commit sha, diff summary, validation results, and execution summary. The system does not create PRs or MRs.
+交付内容包括：远端分支、pushed ref、commit sha、diff summary、validation results 和 execution summary。
+
+系统不自动创建 PR/MR。
 
 ### Cleanup
 
-- Successful repository runs: clean up local worktrees after push succeeds.
-- Failed, blocked, or canceled repository runs: preserve worktrees, diff, validation logs, and failure reasons.
+- 成功的 repo run：push 成功后清理本地 worktree。
+- failed / blocked / canceled 的 repo run：保留 worktree、diff、validation 日志和失败原因。
 
-## Execution runner
+## Execution Runner
 
-The Loop execution runner owns the state machine.
+Loop execution runner 负责执行状态机。
 
-High-level flow:
+高层流程：
 
 ```text
 create execution task
@@ -256,31 +291,34 @@ cleanup successful worktrees
 write delivery summary
 ```
 
-## Agent execution
+## Agent 执行
 
-### Prompt inputs
+### Prompt 输入
 
-The execution prompt includes:
+execution prompt 包含：
 
-- Backlog requirement content.
-- Approved design plan.
-- Approval record.
-- Target repository list.
-- Worktree paths and branch names.
-- Installed workspace skill/plugin context.
-- Explicit execution constraints.
+- Backlog requirement 内容。
+- 已批准 Design Plan。
+- Approval Record。
+- 目标 repo 列表。
+- worktree 路径和分支名。
+- workspace 已安装 skill/plugin 上下文。
+- 明确的执行约束。
 
-Constraints given to the agent:
+给 agent 的硬约束：
 
-- Modify only the provided worktree paths.
-- Do not modify daemon data outside the execution worktree paths.
-- Do not create PRs or MRs.
-- Do not commit or push.
-- Report summary, changed files, and suggested validation commands at the end.
+- 只能修改提供的 worktree 路径。
+- 不能修改 execution worktree 之外的 daemon data。
+- 不能创建 PR/MR。
+- 不能 commit。
+- 不能 push。
+- 结束时输出 summary、changed files 和 suggested validation commands。
 
-### Trust boundary
+### 信任边界
 
-The runner treats agent output as advisory. Actual delivery evidence comes from runner-owned commands:
+runner 不信任 agent 的口头结果。agent 输出只作为建议。
+
+真实交付证据必须由 runner 自己计算：
 
 - `git status`
 - `git diff`
@@ -291,21 +329,21 @@ The runner treats agent output as advisory. Actual delivery evidence comes from 
 
 ## Validation
 
-### Command sources
+### 命令来源
 
-Validation command candidates come from:
+validation command 候选来源：
 
-1. Approved design plan acceptance/testing instructions.
-2. Agent-suggested validation commands.
-3. Workspace default validation commands in a later slice.
+1. approved Design Plan 的 acceptance/testing 指令。
+2. agent 建议的 validation commands。
+3. 后续 slice 可加入 workspace 默认 validation commands。
 
-All executed validation commands are persisted with argv, cwd, exit code, stdout/stderr excerpts, timings, and status.
+所有实际执行的 validation command 都要落库，包含 argv、cwd、exit code、stdout/stderr 摘要、开始/结束时间和状态。
 
-### Safety policy
+### 安全策略
 
-Validation uses an allowlist and cwd enforcement.
+validation 使用 allowlist + cwd 限制。
 
-Allowed command families include:
+允许的命令族包括：
 
 - `pnpm guard`
 - `pnpm typecheck`
@@ -319,40 +357,40 @@ Allowed command families include:
 - `git diff`
 - `git diff --stat`
 
-Rules:
+规则：
 
-- `cwd` must be inside the relevant repository worktree.
-- Execute commands as argv with `execFile` or an equivalent non-shell primitive.
-- Reject shell strings, pipes, redirection, command separators, command substitution, and chained commands.
-- Reject dangerous commands such as `rm`, `sudo`, package-manager install commands, and network-install patterns.
-- Enforce timeout and output truncation.
-- Persist blocked validation commands as evidence rather than ignoring them.
+- `cwd` 必须在对应 repo worktree 内。
+- 使用 `execFile` 或等价的非 shell 原语执行 argv。
+- 拒绝 shell 字符串、管道、重定向、命令分隔符、命令替换和链式命令。
+- 拒绝危险命令，例如 `rm`、`sudo`、包管理器 install 命令和网络安装模式。
+- 强制 timeout 和输出截断。
+- 被拦截的 validation command 也要作为证据记录，不能静默忽略。
 
-### Failure handling
+### 失败处理
 
-If validation fails:
+验证失败：
 
 ```text
 status = failed
-no commit
-no push
-preserve worktree
-persist diff, validation output, exit code, and failure reason
+不 commit
+不 push
+保留 worktree
+保存 diff、validation output、exit code、failure reason
 ```
 
-If the issue is environment, credentials, missing base branch, missing repository target, or permission-related:
+环境、凭据、base branch、目标 repo 或权限问题：
 
 ```text
 status = blocked
-no commit
-no push
-preserve worktree
-persist blocking reason
+不 commit
+不 push
+保留 worktree
+保存 blocking reason
 ```
 
 ## API
 
-Execution API:
+新增 execution API：
 
 ```text
 POST /api/workspaces/:workspaceId/design-plans/:designPlanId/executions
@@ -364,18 +402,18 @@ POST /api/workspaces/:workspaceId/executions/:executionTaskId/retry
 POST /api/workspaces/:workspaceId/executions/:executionTaskId/cleanup
 ```
 
-Rules:
+规则：
 
-- `POST executions` verifies the design plan is approved and belongs to the workspace.
-- `events` serves execution events through SSE.
-- `cancel` attempts to terminate active agent and validation child processes and records the result.
-- `retry` creates a new execution task; it does not mutate the previous task into a new attempt.
-- `cleanup` removes preserved worktrees only when the task is complete or explicitly safe to clean.
-- No automatic PR/MR API is included in Phase 2.
+- `POST executions` 必须校验 design plan 已批准，且属于当前 workspace。
+- `events` 通过 SSE 提供 execution events。
+- `cancel` 尽力终止 active agent 和 validation 子进程，并记录结果。
+- `retry` 创建新的 execution task，不覆盖旧 task。
+- `cleanup` 只在 task 完成或明确安全时删除保留的 worktree。
+- Phase 2 不提供自动 PR/MR API。
 
 ## CLI
 
-CLI mirrors the API:
+CLI 与 API 对齐：
 
 ```text
 od execution create --workspace <id> --design-plan <id> --json
@@ -387,105 +425,104 @@ od execution retry --workspace <id> --execution <id> --json
 od execution cleanup --workspace <id> --execution <id> --json
 ```
 
-The CLI must call the daemon HTTP API and support `--json` for machine-readable workflows.
+CLI 必须调用 daemon HTTP API，并支持 `--json`，方便脚本和外部 agent 使用。
 
 ## Web UI
 
-Web implementation is deferred until P2.3, but the design reserves these surfaces:
+Web 放到 P2.3 实施，但 Phase 2 设计预留这些入口：
 
-- Backlog/review views show `Start execution` when a design plan is `approved_for_execution`.
-- Workspace gains an `Executions` tab.
-- Execution detail shows repository run statuses, event timeline, validation results, pushed branch, commit sha, preserved worktree path for failures, and cleanup actions.
+- backlog/review 页面在 design plan 为 `approved_for_execution` 时显示 `Start execution`。
+- workspace 增加 `Executions` tab。
+- execution detail 展示：repo run 状态、事件时间线、validation results、pushed branch、commit sha、失败时保留的 worktree path、cleanup action。
 
-## Audit log
+## Audit Log
 
-Execution must write audit records for:
+execution 必须写审计记录：
 
-- execution task creation
-- worktree creation
-- validation completion
-- commit creation
+- execution task 创建
+- worktree 创建
+- validation 完成
+- commit 创建
 - branch push
 - cleanup
-- failure, blocked, or cancel transitions
+- failed / blocked / canceled 状态迁移
 
-Audit records must include workspace id, requirement id, design plan id, execution task id, repository id when applicable, actor/system identity, event type, and compact before/after metadata.
+审计记录必须包含 workspace id、requirement id、design plan id、execution task id、必要时的 repository id、actor/system identity、event type 和简洁的 before/after metadata。
 
-## Slice plan
+## Slice 计划
 
 ### P2.1 Execution Core
 
-Deliver backend and CLI core:
+交付后端和 CLI 核心：
 
-- DB schema and migrations.
-- Contract types.
-- Approved design plan to execution task creation.
-- Target repo resolution.
-- Worktree branch preparation.
-- Loop execution runner.
-- Validation allowlist.
-- One commit per repo after validation passes.
-- Push branch to configured remote.
-- Successful worktree cleanup.
-- Failure and blocked persistence.
-- Audit log.
-- Package-scoped tests.
+- DB schema 和 migration。
+- contract types。
+- approved Design Plan 创建 execution task。
+- 目标 repo 解析。
+- worktree branch 准备。
+- Loop execution runner。
+- validation allowlist。
+- 每个 repo 验证通过后生成一个 commit。
+- push 分支到配置 remote。
+- 成功 worktree cleanup。
+- failed / blocked 持久化。
+- audit log。
+- package-scoped tests。
 
 ### P2.2 Events and Control
 
-Add:
+新增：
 
-- Execution events SSE.
-- Cancel.
-- Retry.
-- Cleanup API hardening.
-- Stuck task recovery.
-- Better process lifecycle bookkeeping.
+- execution events SSE。
+- cancel。
+- retry。
+- cleanup API 加固。
+- stuck task recovery。
+- 更完整的进程生命周期 bookkeeping。
 
 ### P2.3 Web Execution UI
 
-Add:
+新增：
 
-- Start execution entry.
-- Executions tab.
-- Execution detail view.
-- Event timeline.
-- Validation and push result presentation.
-- Cleanup action for retained worktrees.
+- Start execution 入口。
+- Executions tab。
+- Execution detail view。
+- Event timeline。
+- validation 和 push 结果展示。
+- retained worktree cleanup action。
 
 ### P2.4 Hardening
 
-Add:
+新增：
 
-- Richer multi-repository conflict handling.
-- Push conflict recovery.
-- Worktree garbage collection or manual cleanup reports.
-- Validation policy expansion.
-- Explicit repo selection UI when design plans are ambiguous.
+- 更完整的多仓库冲突处理。
+- push conflict recovery。
+- worktree garbage collection 或手动清理报告。
+- validation policy 扩展。
+- Design Plan 目标 repo 不明确时的 repo selection UI。
 
-## Testing strategy
+## 测试策略
 
-P2.1 should include focused daemon tests for:
+P2.1 至少覆盖：
 
-- Rejecting execution creation for unapproved design plans.
-- Creating execution tasks for approved design plans.
-- Blocking ambiguous multi-repo executions when the plan does not identify a repo.
-- Creating worktrees under the daemon data root.
-- Using configured `baseBranch` and `pushRemote` with defaults.
-- Rejecting unsafe validation commands.
-- Recording failed validation without commit or push.
-- Committing and pushing each repository only after that repository run validation passes.
-- Recording partial multi-repository delivery when some repositories push and others fail or block.
-- Cleaning successful worktrees and preserving failed worktrees.
-- Writing audit records.
+- 未批准 design plan 不能创建 execution。
+- 已批准 design plan 可以创建 execution task。
+- 多 code repo 且 plan 未指定目标 repo 时进入 blocked。
+- worktree 创建在 daemon data root 下。
+- 使用配置的 `baseBranch` 和 `pushRemote`，默认值为 `master` / `origin`。
+- 拒绝不安全 validation commands。
+- validation 失败时不 commit、不 push，并记录证据。
+- validation 通过后才 commit 和 push。
+- 成功 worktree 被清理，失败 worktree 被保留。
+- 写入 audit records。
 
-Later slices add SSE, cancel, retry, cleanup, and web tests.
+后续 slices 增加 SSE、cancel、retry、cleanup 和 Web tests。
 
-## Out of scope
+## 不在本阶段范围内
 
-- User/team membership and RBAC beyond the existing local actor value used by Phase 1.
-- Automatic PR/MR creation.
-- Git credential vaulting.
-- Arbitrary shell command execution.
-- Applying Loop Proposals; that remains Phase 3.
-- Replacing the existing chat/run model.
+- User/team membership 和 RBAC；Phase 2 继续沿用 Phase 1 的本地 actor 值。
+- 自动 PR/MR 创建。
+- Git credential vault。
+- 任意 shell command 执行。
+- 应用 Loop Proposal；这是 Phase 3。
+- 替换现有 chat/run 模型。
