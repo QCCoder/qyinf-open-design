@@ -1,0 +1,19 @@
+{
+  "telemetry": {
+    "metrics": true,
+    "content": true
+  },
+  "onboardingCompleted": true,
+  "agentId": "claude",
+  "skillId": null,
+  "designSystemId": "default",
+  "orbit": {
+    "enabled": false,
+    "time": "08:00",
+    "templateSkillId": "orbit-general"
+  },
+  "privacyDecisionAt": 1783906845461,
+  "customInstructions": null,
+  "projectLocations": [],
+  "defaultProjectLocationId": "default"
+}
