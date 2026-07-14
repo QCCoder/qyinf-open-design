@@ -8,7 +8,7 @@ import { detectAgents } from '../runtimes/detection.js';
 import { getAgentDef } from '../runtimes/registry.js';
 import { resolveAgentLaunch, applyAgentLaunchEnv } from '../runtimes/launch.js';
 import { spawnEnvForAgent } from '../runtimes/env.js';
-import { createJsonEventStreamHandler } from '../json-event-stream.js';
+import { createJsonEventStreamHandler } from '../runtimes/json-event-stream.js';
 import { readAppConfig } from '../app-config.js';
 import {
   insertAnalysisRun,
@@ -229,7 +229,7 @@ export const defaultAgentRunner: AgentRunner = async ({ agentId, systemPrompt, u
       reject(e);
     });
     const events: Record<string, unknown>[] = [];
-    const handler = createJsonEventStreamHandler(def.eventParser ?? def.id, (e) => {
+    const handler = createJsonEventStreamHandler(def.eventParser ?? def.id, (e: Record<string, unknown>) => {
       events.push(e);
     });
     let stderr = '';
