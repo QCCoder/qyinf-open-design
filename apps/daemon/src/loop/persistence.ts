@@ -155,6 +155,68 @@ export function migrateLoop(db: SqliteDb): void {
       created_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_approval_plan ON approval_records (design_plan_id);
+
+    CREATE TABLE IF NOT EXISTS execution_tasks (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL,
+      requirement_id TEXT NOT NULL,
+      design_plan_id TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'queued',
+      branch_name TEXT,
+      agent_runtime TEXT,
+      summary TEXT,
+      failure_reason TEXT,
+      created_at INTEGER NOT NULL,
+      started_at INTEGER,
+      completed_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_execution_tasks_workspace
+      ON execution_tasks (workspace_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS execution_repository_runs (
+      id TEXT PRIMARY KEY,
+      execution_task_id TEXT NOT NULL,
+      repository_id TEXT NOT NULL,
+      base_branch TEXT NOT NULL,
+      push_remote TEXT NOT NULL,
+      worktree_path TEXT,
+      branch_name TEXT,
+      base_revision TEXT,
+      head_revision TEXT,
+      status TEXT NOT NULL DEFAULT 'pending',
+      commit_sha TEXT,
+      pushed_ref TEXT,
+      failure_reason TEXT,
+      created_at INTEGER NOT NULL,
+      completed_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_exec_repo_runs_task ON execution_repository_runs (execution_task_id);
+
+    CREATE TABLE IF NOT EXISTS execution_validation_runs (
+      id TEXT PRIMARY KEY,
+      execution_task_id TEXT NOT NULL,
+      repository_run_id TEXT NOT NULL,
+      command TEXT NOT NULL,
+      argv_json TEXT NOT NULL,
+      cwd TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      exit_code INTEGER,
+      stdout_excerpt TEXT,
+      stderr_excerpt TEXT,
+      started_at INTEGER,
+      completed_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_exec_validation_task ON execution_validation_runs (execution_task_id);
+
+    CREATE TABLE IF NOT EXISTS execution_events (
+      id TEXT PRIMARY KEY,
+      execution_task_id TEXT NOT NULL,
+      repository_run_id TEXT,
+      event_type TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_execution_events_task ON execution_events (execution_task_id, created_at ASC);
   `);
 
   // Execution-config columns on workspace_repositories: fresh DBs get them from
@@ -703,4 +765,170 @@ export function listApprovalRecords(db: SqliteDb, designPlanId: string): Approva
   return db
     .prepare(`SELECT ${APR_COLS} FROM approval_records WHERE design_plan_id = ? ORDER BY created_at ASC, id ASC`)
     .all(designPlanId) as ApprovalRecordRow[];
+}
+
+// ---------- execution tasks / repository runs / validation runs / events ----------
+
+export interface ExecutionTaskRow {
+  id: string; workspaceId: string; requirementId: string; designPlanId: string;
+  status: 'queued' | 'preparing_worktrees' | 'running_agent' | 'validating' | 'committing' | 'pushing' | 'delivered' | 'failed' | 'blocked' | 'canceled';
+  branchName: string | null; agentRuntime: string | null; summary: string | null; failureReason: string | null;
+  createdAt: number; startedAt: number | null; completedAt: number | null;
+}
+export interface ExecutionRepositoryRunRow {
+  id: string; executionTaskId: string; repositoryId: string; baseBranch: string; pushRemote: string;
+  worktreePath: string | null; branchName: string | null; baseRevision: string | null; headRevision: string | null;
+  status: 'pending' | 'preparing' | 'running' | 'validating' | 'committing' | 'pushing' | 'delivered' | 'failed' | 'blocked';
+  commitSha: string | null; pushedRef: string | null; failureReason: string | null;
+  createdAt: number; completedAt: number | null;
+}
+export interface ExecutionValidationRunRow {
+  id: string; executionTaskId: string; repositoryRunId: string; command: string; argvJson: string; cwd: string;
+  status: 'pending' | 'allowed' | 'rejected' | 'running' | 'passed' | 'failed';
+  exitCode: number | null; stdoutExcerpt: string | null; stderrExcerpt: string | null;
+  startedAt: number | null; completedAt: number | null;
+}
+export interface ExecutionEventRow {
+  id: string; executionTaskId: string; repositoryRunId: string | null; eventType: string; payloadJson: string; createdAt: number;
+}
+
+const ET_COLS = `id, workspace_id AS workspaceId, requirement_id AS requirementId, design_plan_id AS designPlanId,
+  status, branch_name AS branchName, agent_runtime AS agentRuntime, summary, failure_reason AS failureReason,
+  created_at AS createdAt, started_at AS startedAt, completed_at AS completedAt`;
+const ERR_COLS = `id, execution_task_id AS executionTaskId, repository_id AS repositoryId,
+  base_branch AS baseBranch, push_remote AS pushRemote, worktree_path AS worktreePath,
+  branch_name AS branchName, base_revision AS baseRevision, head_revision AS headRevision,
+  status, commit_sha AS commitSha, pushed_ref AS pushedRef, failure_reason AS failureReason,
+  created_at AS createdAt, completed_at AS completedAt`;
+const EVR_COLS = `id, execution_task_id AS executionTaskId, repository_run_id AS repositoryRunId,
+  command, argv_json AS argvJson, cwd, status, exit_code AS exitCode,
+  stdout_excerpt AS stdoutExcerpt, stderr_excerpt AS stderrExcerpt,
+  started_at AS startedAt, completed_at AS completedAt`;
+const EE_COLS = `id, execution_task_id AS executionTaskId, repository_run_id AS repositoryRunId,
+  event_type AS eventType, payload_json AS payloadJson, created_at AS createdAt`;
+
+export function insertExecutionTask(
+  db: SqliteDb,
+  input: { id: string; workspaceId: string; requirementId: string; designPlanId: string; branchName?: string | null; agentRuntime?: string | null },
+): ExecutionTaskRow {
+  const createdAt = Date.now();
+  db.prepare(
+    `INSERT INTO execution_tasks (id, workspace_id, requirement_id, design_plan_id, status, branch_name, agent_runtime, summary, failure_reason, created_at, started_at, completed_at)
+     VALUES (@id, @workspace_id, @requirement_id, @design_plan_id, 'queued', @branch_name, @agent_runtime, NULL, NULL, @created_at, NULL, NULL)`,
+  ).run({
+    id: input.id, workspace_id: input.workspaceId, requirement_id: input.requirementId,
+    design_plan_id: input.designPlanId, branch_name: input.branchName ?? null,
+    agent_runtime: input.agentRuntime ?? null, created_at: createdAt,
+  });
+  return getExecutionTask(db, input.id)!;
+}
+
+export function getExecutionTask(db: SqliteDb, id: string): ExecutionTaskRow | null {
+  return (db.prepare(`SELECT ${ET_COLS} FROM execution_tasks WHERE id = ?`).get(id) as ExecutionTaskRow | undefined) ?? null;
+}
+
+export function listExecutionTasks(db: SqliteDb, workspaceId: string): ExecutionTaskRow[] {
+  return db.prepare(`SELECT ${ET_COLS} FROM execution_tasks WHERE workspace_id = ? ORDER BY created_at DESC, id DESC`).all(workspaceId) as ExecutionTaskRow[];
+}
+
+export function setExecutionTaskStatus(
+  db: SqliteDb,
+  id: string,
+  status: ExecutionTaskRow['status'],
+  patch: { summary?: string | null; failureReason?: string | null; started?: boolean; completed?: boolean } = {},
+): void {
+  const sets: string[] = ['status = ?']; const vals: unknown[] = [status];
+  if (patch.summary !== undefined) { sets.push('summary = ?'); vals.push(patch.summary); }
+  if (patch.failureReason !== undefined) { sets.push('failure_reason = ?'); vals.push(patch.failureReason); }
+  if (patch.started) { sets.push('started_at = ?'); vals.push(Date.now()); }
+  if (patch.completed) { sets.push('completed_at = ?'); vals.push(Date.now()); }
+  db.prepare(`UPDATE execution_tasks SET ${sets.join(', ')} WHERE id = ?`).run(...vals, id);
+}
+
+export function insertRepositoryRun(
+  db: SqliteDb,
+  input: { id: string; executionTaskId: string; repositoryId: string; baseBranch: string; pushRemote: string },
+): ExecutionRepositoryRunRow {
+  const createdAt = Date.now();
+  db.prepare(
+    `INSERT INTO execution_repository_runs (id, execution_task_id, repository_id, base_branch, push_remote, worktree_path, branch_name, base_revision, head_revision, status, commit_sha, pushed_ref, failure_reason, created_at, completed_at)
+     VALUES (@id, @execution_task_id, @repository_id, @base_branch, @push_remote, NULL, NULL, NULL, NULL, 'pending', NULL, NULL, NULL, @created_at, NULL)`,
+  ).run({
+    id: input.id, execution_task_id: input.executionTaskId, repository_id: input.repositoryId,
+    base_branch: input.baseBranch, push_remote: input.pushRemote, created_at: createdAt,
+  });
+  return (db.prepare(`SELECT ${ERR_COLS} FROM execution_repository_runs WHERE id = ?`).get(input.id) as ExecutionRepositoryRunRow | undefined)!;
+}
+
+export function listRepositoryRuns(db: SqliteDb, executionTaskId: string): ExecutionRepositoryRunRow[] {
+  return db.prepare(`SELECT ${ERR_COLS} FROM execution_repository_runs WHERE execution_task_id = ? ORDER BY created_at ASC, id ASC`).all(executionTaskId) as ExecutionRepositoryRunRow[];
+}
+
+export function updateRepositoryRun(
+  db: SqliteDb,
+  id: string,
+  patch: { status?: ExecutionRepositoryRunRow['status']; worktreePath?: string | null; branchName?: string | null; baseRevision?: string | null; headRevision?: string | null; commitSha?: string | null; pushedRef?: string | null; failureReason?: string | null; completed?: boolean },
+): void {
+  const sets: string[] = []; const vals: unknown[] = [];
+  if (patch.status !== undefined) { sets.push('status = ?'); vals.push(patch.status); }
+  if (patch.worktreePath !== undefined) { sets.push('worktree_path = ?'); vals.push(patch.worktreePath); }
+  if (patch.branchName !== undefined) { sets.push('branch_name = ?'); vals.push(patch.branchName); }
+  if (patch.baseRevision !== undefined) { sets.push('base_revision = ?'); vals.push(patch.baseRevision); }
+  if (patch.headRevision !== undefined) { sets.push('head_revision = ?'); vals.push(patch.headRevision); }
+  if (patch.commitSha !== undefined) { sets.push('commit_sha = ?'); vals.push(patch.commitSha); }
+  if (patch.pushedRef !== undefined) { sets.push('pushed_ref = ?'); vals.push(patch.pushedRef); }
+  if (patch.failureReason !== undefined) { sets.push('failure_reason = ?'); vals.push(patch.failureReason); }
+  if (patch.completed) { sets.push('completed_at = ?'); vals.push(Date.now()); }
+  if (sets.length === 0) return;
+  db.prepare(`UPDATE execution_repository_runs SET ${sets.join(', ')} WHERE id = ?`).run(...vals, id);
+}
+
+export function insertValidationRun(
+  db: SqliteDb,
+  input: { id: string; executionTaskId: string; repositoryRunId: string; command: string; argvJson: string; cwd: string },
+): ExecutionValidationRunRow {
+  db.prepare(
+    `INSERT INTO execution_validation_runs (id, execution_task_id, repository_run_id, command, argv_json, cwd, status, exit_code, stdout_excerpt, stderr_excerpt, started_at, completed_at)
+     VALUES (@id, @execution_task_id, @repository_run_id, @command, @argv_json, @cwd, 'pending', NULL, NULL, NULL, NULL, NULL)`,
+  ).run({
+    id: input.id, execution_task_id: input.executionTaskId, repository_run_id: input.repositoryRunId,
+    command: input.command, argv_json: input.argvJson, cwd: input.cwd,
+  });
+  return (db.prepare(`SELECT ${EVR_COLS} FROM execution_validation_runs WHERE id = ?`).get(input.id) as ExecutionValidationRunRow | undefined)!;
+}
+
+export function listValidationRuns(db: SqliteDb, executionTaskId: string): ExecutionValidationRunRow[] {
+  return db.prepare(`SELECT ${EVR_COLS} FROM execution_validation_runs WHERE execution_task_id = ? ORDER BY started_at ASC, id ASC`).all(executionTaskId) as ExecutionValidationRunRow[];
+}
+
+export function setValidationRunResult(
+  db: SqliteDb,
+  id: string,
+  patch: { status: ExecutionValidationRunRow['status']; exitCode?: number | null; stdoutExcerpt?: string | null; stderrExcerpt?: string | null; startedAt?: number | null; completedAt?: number | null },
+): void {
+  const sets: string[] = ['status = ?']; const vals: unknown[] = [patch.status];
+  if (patch.exitCode !== undefined) { sets.push('exit_code = ?'); vals.push(patch.exitCode); }
+  if (patch.stdoutExcerpt !== undefined) { sets.push('stdout_excerpt = ?'); vals.push(patch.stdoutExcerpt); }
+  if (patch.stderrExcerpt !== undefined) { sets.push('stderr_excerpt = ?'); vals.push(patch.stderrExcerpt); }
+  if (patch.startedAt !== undefined) { sets.push('started_at = ?'); vals.push(patch.startedAt); }
+  if (patch.completedAt !== undefined) { sets.push('completed_at = ?'); vals.push(patch.completedAt); }
+  db.prepare(`UPDATE execution_validation_runs SET ${sets.join(', ')} WHERE id = ?`).run(...vals, id);
+}
+
+export function insertExecutionEvent(
+  db: SqliteDb,
+  input: { executionTaskId: string; repositoryRunId?: string | null; eventType: string; payloadJson: string },
+): void {
+  db.prepare(
+    `INSERT INTO execution_events (id, execution_task_id, repository_run_id, event_type, payload_json, created_at)
+     VALUES (@id, @execution_task_id, @repository_run_id, @event_type, @payload_json, @created_at)`,
+  ).run({
+    id: randomUUID(), execution_task_id: input.executionTaskId,
+    repository_run_id: input.repositoryRunId ?? null, event_type: input.eventType,
+    payload_json: input.payloadJson, created_at: Date.now(),
+  });
+}
+
+export function listExecutionEvents(db: SqliteDb, executionTaskId: string): ExecutionEventRow[] {
+  return db.prepare(`SELECT ${EE_COLS} FROM execution_events WHERE execution_task_id = ? ORDER BY created_at ASC, id ASC`).all(executionTaskId) as ExecutionEventRow[];
 }
