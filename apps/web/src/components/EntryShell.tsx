@@ -92,6 +92,7 @@ import type {
 import { CenteredLoader } from './Loading';
 import { DesignsTab } from './DesignsTab';
 import { DesignSystemsTab } from './DesignSystemsTab';
+import { LoopOnboardingView } from './loop/LoopOnboardingView';
 import { BrandsTab } from './BrandsTab';
 import { EntryNavRail, type EntryView as EntryViewKind } from './EntryNavRail';
 import { LibrarySection } from './LibrarySection';
@@ -882,10 +883,15 @@ export function EntryShell({
 
 
   if (view === 'onboarding') {
+    // Loop Agent first-run: create a Workspace → import resources → optional
+    // runtime → Workspace Overview. This replaces the legacy OD-first welcome
+    // (Open Design login / Cloud / AMR / newsletter / Design-System funnel).
+    // The old OnboardingView is retained below for now but is no longer the
+    // main onboarding path; it can be removed once nothing references it.
     return (
       <div className="entry-shell entry-shell--no-header entry-shell--onboarding">
-        <main className="entry-onboarding-modal" aria-label={t('settings.welcomeTitle')}>
-          <OnboardingView
+        <main className="entry-onboarding-modal" aria-label={t('loop.onboarding.title')}>
+          <LoopOnboardingView
             config={config}
             agents={agents}
             agentsLoading={agentsLoading}
@@ -899,12 +905,9 @@ export function EntryShell({
             onApiModelChange={onApiModelChange}
             onConfigPersist={onConfigPersist}
             onRefreshAgents={onRefreshAgents}
-            onFinish={finishOnboarding}
-            onThemeChange={onThemeChange}
-            onGoBuild={() => {
+            onComplete={(workspaceId) => {
               onCompleteOnboarding();
-              setPendingDesignSystemCreateEntry('onboarding');
-              navigate({ kind: 'design-system-create' });
+              navigate({ kind: 'workspace', workspaceId, view: 'overview' });
             }}
           />
         </main>
