@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import type { Express } from 'express';
 import { registerAuditRoutes } from './audit.js';
 import { registerBacklogRoutes } from './backlog-routes.js';
+import { registerExecutionRoutes } from './execution-routes.js';
 import { registerRepoRoutes } from './repo-routes.js';
 import { registerReviewRoutes } from './review-routes.js';
 import { registerSkillPluginRoutes } from './skill-plugin-routes.js';
@@ -29,4 +30,5 @@ export function registerLoopRoutes(app: Express, deps: LoopRouteDeps): void {
   registerSkillInstallationRoutes(app, { db: deps.db });
   registerBacklogRoutes(app, { db: deps.db, dataDir: deps.dataDir });
   registerReviewRoutes(app, { db: deps.db });
+  registerExecutionRoutes(app, { db: deps.db, dataDir: deps.dataDir });
 }

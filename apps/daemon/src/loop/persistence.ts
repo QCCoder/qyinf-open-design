@@ -789,7 +789,9 @@ export interface ExecutionValidationRunRow {
   startedAt: number | null; completedAt: number | null;
 }
 export interface ExecutionEventRow {
-  id: string; executionTaskId: string; repositoryRunId: string | null; eventType: string; payloadJson: string; createdAt: number;
+  id: string; executionTaskId: string; repositoryRunId: string | null;
+  eventType: 'execution_created' | 'worktree_preparing' | 'worktree_ready' | 'agent_started' | 'agent_completed' | 'validation_started' | 'validation_completed' | 'commit_created' | 'push_completed' | 'cleanup_completed' | 'execution_delivered' | 'execution_failed' | 'execution_blocked' | 'execution_canceled';
+  payloadJson: string; createdAt: number;
 }
 
 const ET_COLS = `id, workspace_id AS workspaceId, requirement_id AS requirementId, design_plan_id AS designPlanId,
