@@ -38,6 +38,7 @@ import type {
   ReviewDecision,
   ListApprovalsResponse,
   WorkspaceSkillInstallation,
+  UpdateRepoResponse,
 } from '@open-design/contracts';
 import { requestJsonIpc } from '@open-design/sidecar';
 import { SIDECAR_ENV, SIDECAR_MESSAGES } from '@open-design/sidecar-proto';
@@ -10018,12 +10019,31 @@ export async function runRepoCli(
     if (!workspace) throw new Error('od repo bind --workspace <id> required');
     const kind = flag('--kind'); const sourceType = flag('--source-type'); const sourceRef = flag('--source-ref');
     if (!kind || !sourceType || !sourceRef) throw new Error('od repo bind requires --kind --source-type --source-ref');
+    const body: Record<string, unknown> = { kind, sourceType, sourceRef };
+    const baseBranch = flag('--base-branch'); if (baseBranch !== undefined) body.baseBranch = baseBranch;
+    const pushRemote = flag('--push-remote'); if (pushRemote !== undefined) body.pushRemote = pushRemote;
     const res = await fetch(`${base}/api/workspaces/${encodeURIComponent(workspace)}/repos`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ kind, sourceType, sourceRef }),
+      body: JSON.stringify(body),
     });
     const payload = (await res.json()) as BindRepoResponse & { error?: string };
     if (!res.ok) throw new Error(payload.error ?? `repo bind failed: ${res.status}`);
+    if (json) console.log(JSON.stringify(payload));
+    return payload;
+  }
+  if (sub === 'update') {
+    const repo = flag('--repo');
+    if (!workspace || !repo) throw new Error('od repo update --workspace <id> --repo <id> required');
+    const body: Record<string, unknown> = {};
+    const baseBranch = flag('--base-branch'); if (baseBranch !== undefined) body.baseBranch = baseBranch;
+    const pushRemote = flag('--push-remote'); if (pushRemote !== undefined) body.pushRemote = pushRemote;
+    if (Object.keys(body).length === 0) throw new Error('od repo update requires --base-branch and/or --push-remote');
+    const res = await fetch(`${base}/api/workspaces/${encodeURIComponent(workspace)}/repos/${encodeURIComponent(repo)}`, {
+      method: 'PATCH', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const payload = (await res.json()) as UpdateRepoResponse & { error?: string };
+    if (!res.ok) throw new Error(payload.error ?? `repo update failed: ${res.status}`);
     if (json) console.log(JSON.stringify(payload));
     return payload;
   }
