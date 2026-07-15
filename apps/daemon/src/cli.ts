@@ -19,9 +19,11 @@ import type {
   AnalyzeRequirementResponse,
   BindRepoResponse,
   CreateRequirementResponse,
+  CreateExecutionResponse,
   CreateSkillPluginResponse,
   CreateWorkspaceResponse,
   GetRequirementResponse,
+  GetExecutionResponse,
   GetSkillPluginResponse,
   ImportScanSkillResponse,
   InstallSkillPluginResponse,
@@ -37,6 +39,7 @@ import type {
   ReviewDesignPlanResponse,
   ReviewDecision,
   ListApprovalsResponse,
+  ListExecutionsResponse,
   WorkspaceSkillInstallation,
   UpdateRepoResponse,
 } from '@open-design/contracts';
@@ -353,6 +356,7 @@ const SUBCOMMAND_MAP = {
   'skill-installation': (rest: string[]) => runSkillInstallationCli(rest),
   backlog: (rest: string[]) => runBacklogCli(rest),
   review: (rest: string[]) => runReviewCli(rest),
+  execution: (rest: string[]) => runExecutionCli(rest),
   memory: runMemory,
   run: runRun,
   files: runFiles,
@@ -10426,4 +10430,64 @@ export async function runReviewCli(
   }
 
   throw new Error('od review requires a subcommand: submit | approvals');
+}
+
+/**
+ * `od execution create|list|show`. Supports `--json` for machine-readable
+ * output. Mirrors the execution routes registered in loop/execution-routes.ts.
+ * Calls `/api/workspaces/:id/design-plans/:planId/executions` and
+ * `/api/workspaces/:id/executions*` exclusively — the daemon HTTP layer is the
+ * single source of truth. Every fetch result is guarded by `res.ok`.
+ */
+export async function runExecutionCli(
+  rest: string[],
+  opts: { daemonUrl: string } = { daemonUrl: defaultDaemonUrl() },
+): Promise<CreateExecutionResponse | ListExecutionsResponse | GetExecutionResponse> {
+  const base = opts.daemonUrl.replace(/\/$/, '');
+  const json = rest.includes('--json');
+  const flag = (name: string): string | undefined => {
+    const i = rest.indexOf(name);
+    return i >= 0 ? rest[i + 1] : undefined;
+  };
+  const workspace = flag('--workspace');
+  const sub = rest[0];
+
+  if (sub === 'create') {
+    if (!workspace) throw new Error('od execution create --workspace <id> required');
+    const plan = flag('--plan');
+    if (!plan) throw new Error('od execution create --plan <id> required');
+    const body: Record<string, unknown> = {};
+    const agentRuntime = flag('--agent-runtime'); if (agentRuntime !== undefined) body.agentRuntime = agentRuntime;
+    const model = flag('--model'); if (model !== undefined) body.model = model;
+    const res = await fetch(
+      `${base}/api/workspaces/${encodeURIComponent(workspace)}/design-plans/${encodeURIComponent(plan)}/executions`,
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
+    );
+    const payload = (await res.json()) as CreateExecutionResponse & { error?: string };
+    if (!res.ok) throw new Error(payload.error ?? `execution create failed: ${res.status}`);
+    if (json) console.log(JSON.stringify(payload));
+    else console.log(`${payload.executionTask.id}\t${payload.executionTask.status}`);
+    return payload;
+  }
+
+  if (sub === 'show') {
+    if (!workspace) throw new Error('od execution show --workspace <id> required');
+    const task = flag('--execution');
+    if (!task) throw new Error('od execution show --execution <id> required');
+    const res = await fetch(`${base}/api/workspaces/${encodeURIComponent(workspace)}/executions/${encodeURIComponent(task)}`);
+    const payload = (await res.json()) as GetExecutionResponse & { error?: string };
+    if (!res.ok) throw new Error(payload.error ?? `execution show failed: ${res.status}`);
+    if (json) console.log(JSON.stringify(payload));
+    else console.log(`${payload.executionTask.id}\t${payload.executionTask.status}\truns=${payload.repositoryRuns.length}`);
+    return payload;
+  }
+
+  // default: list
+  if (!workspace) throw new Error('od execution list --workspace <id> required');
+  const res = await fetch(`${base}/api/workspaces/${encodeURIComponent(workspace)}/executions`);
+  const payload = (await res.json()) as ListExecutionsResponse & { error?: string };
+  if (!res.ok) throw new Error(payload.error ?? `execution list failed: ${res.status}`);
+  if (json) console.log(JSON.stringify(payload));
+  else for (const e of payload.executions) console.log(`${e.id}\t${e.status}\t${e.createdAt}`);
+  return payload;
 }
