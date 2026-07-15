@@ -26,6 +26,9 @@ type WorkspaceViewKind = 'overview' | 'backlog' | 'skills' | 'repos';
 interface Props {
   workspaceId: string;
   view: WorkspaceViewKind;
+  /** Whether a runtime (Local CLI agent or BYOK) is already configured.
+   *  Drives the "Configure runtime" next-step card highlight. */
+  runtimeConfigured?: boolean;
 }
 
 const TABS: ReadonlyArray<{ key: WorkspaceViewKind; label: keyof Dict }> = [
@@ -35,7 +38,7 @@ const TABS: ReadonlyArray<{ key: WorkspaceViewKind; label: keyof Dict }> = [
   { key: 'repos', label: 'loop.workspace.tab.repos' },
 ];
 
-export function WorkspaceView({ workspaceId, view }: Props) {
+export function WorkspaceView({ workspaceId, view, runtimeConfigured = false }: Props) {
   const t = useT();
 
   const [overview, setOverview] = useState<WorkspaceOverviewResponse | null>(null);
@@ -127,11 +130,63 @@ export function WorkspaceView({ workspaceId, view }: Props) {
             </div>
           </div>
         ) : overview ? (
-          <div className={styles.overview}>
-            <Stat value={overview.backlog.total} label={t('loop.workspace.overview.backlogTotal')} />
-            <Stat value={overview.pendingReviews} label={t('loop.workspace.overview.pendingReviews')} />
-            <Stat value={overview.installations} label={t('loop.workspace.overview.installations')} />
-            <Stat value={overview.repos} label={t('loop.workspace.overview.repos')} />
+          <div className={styles.overviewStack}>
+            <div className={styles.overview}>
+              <Stat value={overview.backlog.total} label={t('loop.workspace.overview.backlogTotal')} />
+              <Stat value={overview.pendingReviews} label={t('loop.workspace.overview.pendingReviews')} />
+              <Stat value={overview.installations} label={t('loop.workspace.overview.installations')} />
+              <Stat value={overview.repos} label={t('loop.workspace.overview.repos')} />
+            </div>
+
+            <section className={styles.nextSteps} aria-label={t('loop.workspace.tab.overview')}>
+              <NextStepCard
+                title={t('loop.overview.next.import.title')}
+                body={t('loop.overview.next.import.body')}
+                active={overview.resources.length === 0}
+                onClick={() => switchTab('repos')}
+              />
+              <NextStepCard
+                title={t('loop.overview.next.runtime.title')}
+                body={t('loop.overview.next.runtime.body')}
+                active={!runtimeConfigured}
+                onClick={() => {
+                  // Runtime config lives in Settings; v1 surfaces this as a
+                  // highlighted hint. A dedicated workspace runtime tab is a
+                  // follow-up.
+                }}
+              />
+              <NextStepCard
+                title={t('loop.overview.next.backlog.title')}
+                body={t('loop.overview.next.backlog.body')}
+                active={(overview.resourceCounts['code'] ?? 0) > 0}
+                onClick={() => switchTab('backlog')}
+              />
+              <NextStepCard
+                title={t('loop.overview.next.native.title')}
+                body={t('loop.overview.next.native.body')}
+                active={
+                  (overview.resourceCounts['design_brand'] ?? 0) > 0 ||
+                  (overview.resourceCounts['other'] ?? 0) > 0
+                }
+                onClick={() => navigate({ kind: 'home', view: 'design-systems' })}
+              />
+            </section>
+
+            <section className={styles.resourcesPanel}>
+              <h2 className={styles.resourcesTitle}>{t('loop.overview.resources.title')}</h2>
+              {overview.resources.length === 0 ? (
+                <p className={styles.resourcesEmpty}>{t('loop.overview.resources.empty')}</p>
+              ) : (
+                <ul className={styles.resourceList}>
+                  {overview.resources.map((resource) => (
+                    <li key={resource.id} className={styles.resourceRow}>
+                      <strong>{resource.displayName ?? resource.sourceRef}</strong>
+                      <span>{resource.purpose}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           </div>
         ) : (
           <div className={styles.overviewEmpty}>{t('loop.workspace.overview.empty')}</div>
@@ -153,5 +208,29 @@ function Stat({ value, label }: { value: number; label: string }) {
       <span className={styles.statValue}>{value}</span>
       <span className={styles.statLabel}>{label}</span>
     </div>
+  );
+}
+
+function NextStepCard({
+  title,
+  body,
+  active,
+  onClick,
+}: {
+  title: string;
+  body: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`${styles.nextStepCard} ${active ? styles.nextStepCardActive : ''}`}
+      data-active={active ? 'true' : 'false'}
+      onClick={onClick}
+    >
+      <strong className={styles.nextStepCardTitle}>{title}</strong>
+      <span className={styles.nextStepCardBody}>{body}</span>
+    </button>
   );
 }

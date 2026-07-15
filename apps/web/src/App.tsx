@@ -2314,7 +2314,17 @@ function AppInner() {
   } else if (route.kind === 'workspaces') {
     appMain = <WorkspacesView />;
   } else if (route.kind === 'workspace') {
-    appMain = <WorkspaceView workspaceId={route.workspaceId} view={route.view} />;
+    appMain = (
+      <WorkspaceView
+        workspaceId={route.workspaceId}
+        view={route.view}
+        runtimeConfigured={
+          config.mode === 'api'
+            ? Boolean(config.apiKey.trim() && config.baseUrl.trim() && config.model.trim())
+            : Boolean(config.agentId)
+        }
+      />
+    );
   } else if (activeProject) {
     appMain = (
       <ProjectView
