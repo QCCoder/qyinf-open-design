@@ -4910,4 +4910,9 @@ export const zhCN: Dict = {
   'loop.overview.next.native.body': '基于设计、品牌或其他资料生成产物或设计系统。',
   'loop.overview.resources.title': '已导入资源',
   'loop.overview.resources.empty': '还没有导入资源。',
+  'loop.onboarding.checking': '正在检查运行环境…',
+  'loop.onboarding.preparing': '正在准备你的工作区…',
+  'loop.onboarding.runtime.missing': '未检测到可用的 Local CLI。填写 BYOK，或安装 CLI 后重新扫描。',
+  'loop.onboarding.runtime.saveAndEnter': '保存并进入',
+  'loop.onboarding.runtime.rescan': '重新扫描',
 };

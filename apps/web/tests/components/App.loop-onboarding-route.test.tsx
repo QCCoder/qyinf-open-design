@@ -153,13 +153,14 @@ describe('App Loop onboarding route', () => {
 
     render(<App />);
 
+    // No Local CLI is detected (agents = []), so the lean onboarding stops on
+    // the BYOK / configure-runtime screen rather than auto-entering.
     await waitFor(() => {
-      // Anchored so it matches only the page title h1, not the
-      // "Step 1: Create your Workspace" subheading.
-      expect(screen.getByText(/^Create your Workspace$|^创建你的 Workspace$/i)).toBeInTheDocument();
+      expect(screen.getByText(/未检测到|No Local CLI/i)).toBeInTheDocument();
     });
     // None of the legacy OD-first onboarding CTAs should appear.
     expect(screen.queryByText(/登录 Open Design|Sign in to Open Design/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Open Design Cloud|Open Design 云端|AMR/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/创建设计系统|Design system/i)).not.toBeInTheDocument();
   });
 });

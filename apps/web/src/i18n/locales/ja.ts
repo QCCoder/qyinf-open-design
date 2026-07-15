@@ -4236,4 +4236,9 @@ export const ja: Dict = {
   'loop.overview.next.native.body': 'Generate artifacts or design systems from design, brand, or other assets.',
   'loop.overview.resources.title': 'Imported resources',
   'loop.overview.resources.empty': 'No resources imported yet.',
+  'loop.onboarding.checking': 'Checking your runtime…',
+  'loop.onboarding.preparing': 'Preparing your workspace…',
+  'loop.onboarding.runtime.missing': 'No Local CLI detected. Fill in BYOK, or install a CLI and re-scan.',
+  'loop.onboarding.runtime.saveAndEnter': 'Save & enter',
+  'loop.onboarding.runtime.rescan': 'Re-scan',
 };

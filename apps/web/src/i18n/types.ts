@@ -4216,6 +4216,11 @@ export interface Dict {
   'loop.onboarding.finish': string;
   'loop.onboarding.error.workspace': string;
   'loop.onboarding.error.resource': string;
+  'loop.onboarding.checking': string;
+  'loop.onboarding.preparing': string;
+  'loop.onboarding.runtime.missing': string;
+  'loop.onboarding.runtime.saveAndEnter': string;
+  'loop.onboarding.runtime.rescan': string;
   'loop.overview.next.import.title': string;
   'loop.overview.next.import.body': string;
   'loop.overview.next.runtime.title': string;

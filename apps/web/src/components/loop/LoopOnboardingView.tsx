@@ -1,56 +1,30 @@
-// CXIN Loop — new-user onboarding.
+// CXIN Loop — new-user onboarding (minimal).
 //
-// Replaces the legacy OD-first welcome as the first-run entry point. The flow
-// is intentionally Workspace-first: create the top-level container, optionally
-// import project resources (each tagged with a purpose), optionally pick a
-// runtime (Local CLI or BYOK — never Cloud/AMR), then land in the Workspace
-// Overview. Resources and runtime are both skippable; completing the flow
-// without them still yields a usable (empty) Workspace.
+// First-run flow is intentionally near-automatic: on entry we check the
+// runtime environment (the Local CLI agents the daemon already detected),
+// and if one is available we default-initialize a single `main` workspace,
+// wire that CLI as the default runtime, and drop the user straight into the
+// Workspace Overview. Only when NO Local CLI is found do we stop and offer a
+// BYOK form (or a re-scan) before entering — runtime must be configured first
+// in that case.
 //
-// This component deliberately does NOT render Open Design login, Cloud/AMR,
-// newsletter, or Design-System-creation CTAs — those legacy onboarding
-// funnels are out of scope for the Loop Agent first-run path.
+// This replaces the legacy OD-first welcome. It deliberately renders none of
+// Open Design login / Cloud / AMR / newsletter / Design-System creation CTAs.
+// Resource import and runtime reconfiguration remain reachable from the
+// Workspace Overview after entry.
 
-import { useState } from 'react';
-import type { Dispatch, SetStateAction } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@open-design/components';
 
 import type { AgentInfo, ApiProtocol, AppConfig, ExecMode } from '../../types';
 import type { ProviderModelsCache } from '../providerModelsCache';
-import type {
-  WorkspaceResource,
-  WorkspaceResourcePurpose,
-  WorkspaceResourceSourceType,
-} from '@open-design/contracts';
 import { useT } from '../../i18n';
 import type { Dict } from '../../i18n/types';
-import { createWorkspace, createWorkspaceResource } from '../../providers/loop';
+import { createWorkspace, fetchWorkspaces } from '../../providers/loop';
 import styles from './LoopOnboardingView.module.css';
 
-type Step = 'workspace' | 'resources' | 'runtime' | 'done';
-
-type RuntimeChoice = 'local' | 'byok' | 'later';
-
-const PURPOSES: ReadonlyArray<WorkspaceResourcePurpose> = [
-  'code',
-  'knowledge',
-  'design_brand',
-  'other',
-];
-const SOURCE_TYPES: ReadonlyArray<WorkspaceResourceSourceType> = ['git', 'local'];
-
-const PURPOSE_LABEL = {
-  code: 'loop.onboarding.resources.purpose.code',
-  knowledge: 'loop.onboarding.resources.purpose.knowledge',
-  design_brand: 'loop.onboarding.resources.purpose.design_brand',
-  other: 'loop.onboarding.resources.purpose.other',
-} satisfies Record<WorkspaceResourcePurpose, keyof Dict>;
-
-const SOURCE_TYPE_LABEL = {
-  git: 'loop.onboarding.resources.sourceType.git',
-  local: 'loop.onboarding.resources.sourceType.local',
-} satisfies Record<WorkspaceResourceSourceType, keyof Dict>;
+type Phase = 'checking' | 'creating' | 'configureRuntime' | 'error';
 
 export interface LoopOnboardingViewProps {
   config: AppConfig;
@@ -58,7 +32,7 @@ export interface LoopOnboardingViewProps {
   agentsLoading?: boolean;
   daemonLive: boolean;
   providerModelsCache?: ProviderModelsCache;
-  onProviderModelsCacheChange?: Dispatch<SetStateAction<ProviderModelsCache>>;
+  onProviderModelsCacheChange?: React.Dispatch<React.SetStateAction<ProviderModelsCache>>;
   onModeChange: (mode: ExecMode) => void;
   onAgentChange: (id: string) => void;
   onAgentModelChange: (id: string, choice: { model?: string; reasoning?: string }) => void;
@@ -69,312 +43,149 @@ export interface LoopOnboardingViewProps {
   onComplete: (workspaceId: string) => void;
 }
 
-type DraftResource = {
-  purpose: WorkspaceResourcePurpose | '';
-  sourceType: WorkspaceResourceSourceType;
-  sourceRef: string;
-  displayName: string;
-};
+const DEFAULT_WORKSPACE_NAME = 'main';
 
 export function LoopOnboardingView(props: LoopOnboardingViewProps) {
-  const { config, agents, onComplete } = props;
+  const { config, agents, agentsLoading, onComplete } = props;
   const t = useT();
 
-  const [step, setStep] = useState<Step>('workspace');
-  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
-  const [workspaceName, setWorkspaceName] = useState('');
-  const [workspaceDescription, setWorkspaceDescription] = useState('');
-  const [resources, setResources] = useState<WorkspaceResource[]>([]);
-  const [draft, setDraft] = useState<DraftResource>({
-    purpose: '',
-    sourceType: 'local',
-    sourceRef: '',
-    displayName: '',
-  });
-  const [runtimeChoice, setRuntimeChoice] = useState<RuntimeChoice | null>(null);
-  const [byokDraft, setByokDraft] = useState({ apiKey: '', baseUrl: '', model: '' });
-  const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<Phase>('checking');
   const [error, setError] = useState<keyof Dict | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [byok, setByok] = useState({ apiKey: '', baseUrl: '', model: '' });
+  // onRefreshAgents is async; a re-scan flips this so the auto-init effect
+  // re-evaluates once the refreshed list lands.
+  const [rescanToken, setRescanToken] = useState(0);
+  const didEvaluateRef = useRef(false);
 
-  async function createWorkspaceStep() {
-    const name = workspaceName.trim();
-    if (!name || busy) return;
-    setBusy(true);
+  // Reuse an existing `main` workspace if a prior partial run already created
+  // one (keeps retries and re-runs idempotent), otherwise create it.
+  async function initWorkspace(agentId: string | null) {
+    setPhase('creating');
     setError(null);
-    const ws = await createWorkspace(name);
-    setBusy(false);
-    if (!ws) {
+    let workspace = (await fetchWorkspaces()).find((w) => w.name === DEFAULT_WORKSPACE_NAME) ?? null;
+    if (!workspace) workspace = await createWorkspace(DEFAULT_WORKSPACE_NAME);
+    if (!workspace) {
+      setPhase('error');
       setError('loop.onboarding.error.workspace');
       return;
     }
-    setWorkspaceId(ws.id);
-    setStep('resources');
+    if (agentId) {
+      props.onModeChange('daemon');
+      props.onAgentChange(agentId);
+    }
+    onComplete(workspace.id);
   }
 
-  async function addResource() {
-    if (!workspaceId || !draft.purpose || busy) return;
-    if (!draft.sourceRef.trim()) {
-      setError('loop.onboarding.error.resource');
+  // Auto-evaluate once the agent scan settles: CLI present -> auto-init;
+  // none -> stop and ask the user to configure a runtime first.
+  useEffect(() => {
+    if (agentsLoading) {
+      setPhase('checking');
       return;
     }
+    // Re-evaluate on an explicit re-scan; otherwise run once.
+    if (didEvaluateRef.current && rescanToken === 0) return;
+    didEvaluateRef.current = true;
+    const available = agents.filter((a) => a.available && a.id !== 'amr');
+    if (available.length > 0) {
+      void initWorkspace(available[0]?.id ?? null);
+    } else {
+      setPhase('configureRuntime');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agentsLoading, agents, rescanToken]);
+
+  async function rescan() {
+    setBusy(true);
+    didEvaluateRef.current = false;
+    try {
+      await props.onRefreshAgents();
+    } finally {
+      setBusy(false);
+      setRescanToken((n) => n + 1);
+    }
+  }
+
+  async function saveByokAndEnter() {
     setBusy(true);
     setError(null);
-    const created = await createWorkspaceResource(workspaceId, {
-      purpose: draft.purpose,
-      sourceType: draft.sourceType,
-      sourceRef: draft.sourceRef.trim(),
-      ...(draft.displayName.trim() ? { displayName: draft.displayName.trim() } : {}),
-    });
-    setBusy(false);
-    if (!created) {
-      setError('loop.onboarding.error.resource');
-      return;
-    }
-    setResources((prev) => [...prev, created]);
-    setDraft({ purpose: '', sourceType: 'local', sourceRef: '', displayName: '' });
-  }
-
-  function selectLocalCli(agentId: string) {
-    // Local CLI never routes through AMR; onboarding only offers real local CLIs.
-    props.onModeChange('daemon');
-    props.onAgentChange(agentId);
-    setRuntimeChoice('local');
-  }
-
-  function saveByok() {
     const next: AppConfig = {
       ...config,
       mode: 'api',
-      apiKey: byokDraft.apiKey.trim(),
-      baseUrl: byokDraft.baseUrl.trim(),
-      model: byokDraft.model.trim(),
+      apiKey: byok.apiKey.trim(),
+      baseUrl: byok.baseUrl.trim(),
+      model: byok.model.trim(),
     };
     props.onModeChange('api');
     props.onApiModelChange(next.model);
-    void props.onConfigPersist(next);
-    setRuntimeChoice('byok');
-  }
-
-  function finish() {
-    if (workspaceId) onComplete(workspaceId);
+    try {
+      await props.onConfigPersist(next);
+    } finally {
+      setBusy(false);
+    }
+    await initWorkspace(null);
   }
 
   return (
-    <section className={styles.root} aria-label={t('loop.onboarding.title')}>
-      <header className={styles.header}>
-        <h1 className={styles.title}>{t('loop.onboarding.title')}</h1>
-        <p className={styles.subtitle}>{t('loop.onboarding.subtitle')}</p>
-      </header>
-
+    <section className={styles.root} aria-label={t('loop.onboarding.runtime.title')}>
       <div className={styles.card}>
-        {step === 'workspace' ? (
+        {phase === 'checking' || phase === 'creating' ? (
           <div className={styles.body}>
-            <h2 className={styles.stepTitle}>{t('loop.onboarding.workspace.title')}</h2>
-            <p className={styles.lede}>{t('loop.onboarding.workspace.body')}</p>
-            <label className={styles.field}>
-              <span className={styles.fieldLabel}>{t('loop.onboarding.workspace.name')}</span>
-              <input
-                className={styles.input}
-                value={workspaceName}
-                onChange={(e) => setWorkspaceName(e.target.value)}
-                autoComplete="off"
-              />
-            </label>
-            <label className={styles.field}>
-              <span className={styles.fieldLabel}>{t('loop.onboarding.workspace.description')}</span>
-              <input
-                className={styles.input}
-                value={workspaceDescription}
-                onChange={(e) => setWorkspaceDescription(e.target.value)}
-                autoComplete="off"
-              />
-            </label>
-            {error ? <p className={styles.error}>{t(error)}</p> : null}
-            <div className={styles.actions}>
-              <Button variant="primary" onClick={createWorkspaceStep} disabled={!workspaceName.trim() || busy}>
-                {t('loop.onboarding.next')}
-              </Button>
-            </div>
+            <p className={styles.lede} role="status">
+              {phase === 'checking' ? t('loop.onboarding.checking') : t('loop.onboarding.preparing')}
+            </p>
           </div>
-        ) : step === 'resources' ? (
-          <div className={styles.body}>
-            <h2 className={styles.stepTitle}>{t('loop.onboarding.resources.title')}</h2>
-            <p className={styles.lede}>{t('loop.onboarding.resources.body')}</p>
-
-            <div className={styles.resourceForm}>
-              <label className={styles.field}>
-                <span className={styles.fieldLabel}>{t('loop.onboarding.resources.purpose')}</span>
-                <select
-                  className={styles.input}
-                  value={draft.purpose}
-                  onChange={(e) =>
-                    setDraft((d) => ({ ...d, purpose: e.target.value as WorkspaceResourcePurpose | '' }))
-                  }
-                >
-                  <option value="">—</option>
-                  {PURPOSES.map((p) => (
-                    <option key={p} value={p}>
-                      {t(PURPOSE_LABEL[p])}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className={styles.field}>
-                <span className={styles.fieldLabel}>{t('loop.onboarding.resources.sourceType')}</span>
-                <select
-                  className={styles.input}
-                  value={draft.sourceType}
-                  onChange={(e) =>
-                    setDraft((d) => ({ ...d, sourceType: e.target.value as WorkspaceResourceSourceType }))
-                  }
-                >
-                  {SOURCE_TYPES.map((s) => (
-                    <option key={s} value={s}>
-                      {t(SOURCE_TYPE_LABEL[s])}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className={styles.field}>
-                <span className={styles.fieldLabel}>{t('loop.onboarding.resources.sourceRef')}</span>
-                <input
-                  className={styles.input}
-                  value={draft.sourceRef}
-                  onChange={(e) => setDraft((d) => ({ ...d, sourceRef: e.target.value }))}
-                  autoComplete="off"
-                />
-              </label>
-              <label className={styles.field}>
-                <span className={styles.fieldLabel}>{t('loop.onboarding.resources.displayName')}</span>
-                <input
-                  className={styles.input}
-                  value={draft.displayName}
-                  onChange={(e) => setDraft((d) => ({ ...d, displayName: e.target.value }))}
-                  autoComplete="off"
-                />
-              </label>
-            </div>
-
-            {error ? <p className={styles.error}>{t(error)}</p> : null}
-
-            {resources.length > 0 ? (
-              <ul className={styles.resourceList}>
-                {resources.map((r) => (
-                  <li key={r.id} className={styles.resourceRow}>
-                    <strong>{t(PURPOSE_LABEL[r.purpose])}</strong>
-                    <span>{r.displayName ?? r.sourceRef}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-
-            <div className={styles.actions}>
-              <Button variant="ghost" onClick={addResource} disabled={!draft.purpose || busy}>
-                {t('loop.onboarding.resources.add')}
-              </Button>
-              <Button variant="primary" onClick={() => setStep('runtime')}>
-                {t('loop.onboarding.resources.skip')}
-              </Button>
-            </div>
-          </div>
-        ) : step === 'runtime' ? (
+        ) : phase === 'configureRuntime' ? (
           <div className={styles.body}>
             <h2 className={styles.stepTitle}>{t('loop.onboarding.runtime.title')}</h2>
-            <p className={styles.lede}>{t('loop.onboarding.runtime.body')}</p>
-
-            <div className={styles.choiceGrid}>
-              <button
-                type="button"
-                className={`${styles.choice} ${runtimeChoice === 'local' ? styles.choiceActive : ''}`}
-                onClick={() => setRuntimeChoice('local')}
-              >
-                <strong>{t('loop.onboarding.runtime.local')}</strong>
-              </button>
-              <button
-                type="button"
-                className={`${styles.choice} ${runtimeChoice === 'byok' ? styles.choiceActive : ''}`}
-                onClick={() => setRuntimeChoice('byok')}
-              >
-                <strong>{t('loop.onboarding.runtime.byok')}</strong>
-              </button>
-            </div>
-
-            {runtimeChoice === 'local' ? (
-              <div className={styles.subPanel}>
-                {agents.filter((a) => a.available && a.id !== 'amr').length === 0 ? (
-                  <p className={styles.muted}>{t('loop.onboarding.runtime.local')}</p>
-                ) : (
-                  <ul className={styles.agentList}>
-                    {agents
-                      .filter((a) => a.available && a.id !== 'amr')
-                      .map((a) => (
-                        <li key={a.id}>
-                          <Button variant="ghost" onClick={() => selectLocalCli(a.id)}>
-                            {a.name}
-                          </Button>
-                        </li>
-                      ))}
-                  </ul>
-                )}
-              </div>
-            ) : null}
-
-            {runtimeChoice === 'byok' ? (
-              <div className={styles.subPanel}>
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>API key</span>
-                  <input
-                    className={styles.input}
-                    value={byokDraft.apiKey}
-                    onChange={(e) => setByokDraft((d) => ({ ...d, apiKey: e.target.value }))}
-                    autoComplete="off"
-                  />
-                </label>
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>Base URL</span>
-                  <input
-                    className={styles.input}
-                    value={byokDraft.baseUrl}
-                    onChange={(e) => setByokDraft((d) => ({ ...d, baseUrl: e.target.value }))}
-                    autoComplete="off"
-                  />
-                </label>
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>Model</span>
-                  <input
-                    className={styles.input}
-                    value={byokDraft.model}
-                    onChange={(e) => setByokDraft((d) => ({ ...d, model: e.target.value }))}
-                    autoComplete="off"
-                  />
-                </label>
-                <Button variant="ghost" onClick={saveByok}>
-                  {t('loop.common.save')}
-                </Button>
-              </div>
-            ) : null}
-
+            <p className={styles.lede}>{t('loop.onboarding.runtime.missing')}</p>
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>API key</span>
+              <input
+                className={styles.input}
+                value={byok.apiKey}
+                onChange={(e) => setByok((b) => ({ ...b, apiKey: e.target.value }))}
+                autoComplete="off"
+              />
+            </label>
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>Base URL</span>
+              <input
+                className={styles.input}
+                value={byok.baseUrl}
+                onChange={(e) => setByok((b) => ({ ...b, baseUrl: e.target.value }))}
+                autoComplete="off"
+              />
+            </label>
+            <label className={styles.field}>
+              <span className={styles.fieldLabel}>Model</span>
+              <input
+                className={styles.input}
+                value={byok.model}
+                onChange={(e) => setByok((b) => ({ ...b, model: e.target.value }))}
+                autoComplete="off"
+              />
+            </label>
             <div className={styles.actions}>
-              <Button variant="primary" onClick={() => setStep('done')}>
-                {t('loop.onboarding.runtime.later')}
+              <Button variant="ghost" onClick={rescan} disabled={busy}>
+                {t('loop.onboarding.runtime.rescan')}
+              </Button>
+              <Button
+                variant="primary"
+                onClick={saveByokAndEnter}
+                disabled={busy || !byok.apiKey.trim() || !byok.baseUrl.trim() || !byok.model.trim()}
+              >
+                {t('loop.onboarding.runtime.saveAndEnter')}
               </Button>
             </div>
           </div>
         ) : (
           <div className={styles.body}>
-            <h2 className={styles.stepTitle}>{t('loop.onboarding.done.title')}</h2>
-            <p className={styles.lede}>{t('loop.onboarding.done.body')}</p>
-            <ul className={styles.summary}>
-              <li>
-                <strong>{workspaceName.trim()}</strong>
-              </li>
-              <li>
-                {resources.length} {t('loop.overview.resources.title').toLowerCase()}
-              </li>
-            </ul>
+            <p className={styles.error}>{t(error ?? 'loop.onboarding.error.workspace')}</p>
             <div className={styles.actions}>
-              <Button variant="primary" onClick={finish}>
-                {t('loop.onboarding.done.enter')}
+              <Button variant="primary" onClick={() => initWorkspace(null)}>
+                {t('loop.common.retry')}
               </Button>
             </div>
           </div>
