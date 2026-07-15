@@ -12,6 +12,7 @@ import type {
   ApprovalRecord,
   BacklogRequirement,
   BacklogTriggerMode,
+  CreateWorkspaceResourceRequest,
   DesignPlan,
   RepoBinding,
   RepoFileEntry,
@@ -23,6 +24,7 @@ import type {
   SkillSummary,
   Workspace,
   WorkspaceOverviewResponse,
+  WorkspaceResource,
   WorkspaceSkillInstallation,
 } from '@open-design/contracts';
 
@@ -448,6 +450,66 @@ export async function deleteRepo(
   try {
     const resp = await fetch(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/repos/${encodeURIComponent(repoId)}`,
+      { method: 'DELETE' },
+    );
+    return resp.ok;
+  } catch {
+    return false;
+  }
+}
+
+// ----- Unified workspace resources ----------------------------------------
+
+// The unified Workspace Resource view covers repo-backed code/knowledge plus
+// light design_brand/other records. The onboarding import flow and the
+// Workspace Overview both consume it through these helpers.
+
+export async function fetchWorkspaceResources(
+  workspaceId: string,
+): Promise<WorkspaceResource[]> {
+  try {
+    const resp = await fetch(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/resources`,
+      { cache: 'no-store' },
+    );
+    if (!resp.ok) return [];
+    const json = (await resp.json()) as { resources?: WorkspaceResource[] };
+    return json.resources ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export async function createWorkspaceResource(
+  workspaceId: string,
+  input: CreateWorkspaceResourceRequest,
+): Promise<WorkspaceResource | null> {
+  try {
+    const resp = await fetch(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/resources`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      },
+    );
+    if (!resp.ok) return null;
+    const json = (await resp.json()) as { resource?: WorkspaceResource };
+    return json.resource ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// DELETE — remove a resource. Repo-backed resources use the `repo:<id>` id
+// shape the unified view exposes. The server responds 204 with no body.
+export async function deleteWorkspaceResource(
+  workspaceId: string,
+  resourceId: string,
+): Promise<boolean> {
+  try {
+    const resp = await fetch(
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/resources/${encodeURIComponent(resourceId)}`,
       { method: 'DELETE' },
     );
     return resp.ok;
