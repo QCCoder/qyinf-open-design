@@ -18,6 +18,7 @@ timestamp: 2026-07-12
 
 - 已完成：Phase 0 知识库重构（README、当前决策、产品总览、模块树、模块、架构/进度真源、OKF 校验）。
 - 已完成：**🎉 Phase 1 Workspace Backlog Design Loop（后端 Slices 1.1-1.5 + 前端 Slice 1.6）**——设计闭环 CLI/API **和浏览器**端到端可用。详见[执行计划](/progress/execution-plan.md)。
+- 已完成：**🎉 Loop Agent 新用户引导（onboarding 重做）**——创建 Workspace → 导入项目资源 → 可选 Local CLI/BYOK → Workspace Overview；统一 Workspace Resource（code/knowledge/design_brand/other）+ Overview 下一步卡片；旧 OD 登录/Cloud/AMR/Newsletter/Design System 强引导不再作主路径。详见[更新日志](/log.md) 2026-07-15。
 - 当前下一步：**Phase 2 Worktree Execution Loop**（从 `approved_for_execution` 的 Design Plan 创建 Execution Task + 隔离 worktree + 执行/验证/交付本地 diff）。或先做 Phase 1 前端打磨（error/empty 区分、Playwright e2e、OD 旧入口隐藏、skills per-workspace 落盘）。
 
 ## 暂不做
