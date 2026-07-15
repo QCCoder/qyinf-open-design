@@ -20,6 +20,7 @@ import type {
   BindRepoResponse,
   CreateRequirementResponse,
   CreateSkillPluginResponse,
+  CreateWorkspaceResourceResponse,
   CreateWorkspaceResponse,
   GetRequirementResponse,
   GetSkillPluginResponse,
@@ -33,6 +34,7 @@ import type {
   ListSkillInstallationsResponse,
   ListSkillPluginsResponse,
   ListWorkspacesResponse,
+  ListWorkspaceResourcesResponse,
   RepoBinding,
   ReviewDesignPlanResponse,
   ReviewDecision,
@@ -348,6 +350,7 @@ const SUBCOMMAND_MAP = {
   workspace: (rest: string[]) => runWorkspaceCli(rest),
   audit: (rest: string[]) => runAuditCli(rest),
   repo: (rest: string[]) => runRepoCli(rest),
+  'workspace-resource': (rest: string[]) => runWorkspaceResourceCli(rest),
   'skill-plugin': (rest: string[]) => runSkillPluginCli(rest),
   'skill-installation': (rest: string[]) => runSkillInstallationCli(rest),
   backlog: (rest: string[]) => runBacklogCli(rest),
@@ -10055,6 +10058,85 @@ export async function runRepoCli(
   if (!res.ok) throw new Error(payload.error ?? `repo list failed: ${res.status}`);
   if (json) console.log(JSON.stringify(payload));
   else for (const r of payload.repos) console.log(`${r.id}\t${r.kind}\t${r.sourceType}\t${r.sourceRef}`);
+  return payload;
+}
+
+/**
+ * `od workspace-resource list|add|remove`. Supports `--json` for
+ * machine-readable output. Mirrors the unified resource routes registered in
+ * loop/resource-routes.ts against `/api/workspaces/:id/resources`. Every fetch
+ * result is guarded by `res.ok`. `add` requires a purpose
+ * (code|knowledge|design_brand|other) and a source type (git|local).
+ */
+export async function runWorkspaceResourceCli(
+  rest: string[],
+  opts: { daemonUrl: string } = { daemonUrl: defaultDaemonUrl() },
+): Promise<ListWorkspaceResourcesResponse | CreateWorkspaceResourceResponse | { removed: true }> {
+  const base = opts.daemonUrl.replace(/\/$/, '');
+  const json = rest.includes('--json');
+  const flag = (name: string): string | undefined => {
+    const i = rest.indexOf(name);
+    return i >= 0 ? rest[i + 1] : undefined;
+  };
+  const workspace = flag('--workspace');
+  const sub = rest[0];
+
+  if (sub === 'add') {
+    if (!workspace) throw new Error('od workspace-resource add --workspace <id> required');
+    const purpose = flag('--purpose');
+    const sourceType = flag('--source-type');
+    const sourceRef = flag('--source-ref');
+    if (!purpose || !sourceType || !sourceRef) {
+      throw new Error(
+        'od workspace-resource add requires --workspace --purpose <code|knowledge|design_brand|other> --source-type <git|local> --source-ref <ref>',
+      );
+    }
+    const displayName = flag('--display-name');
+    const body: Record<string, unknown> = { purpose, sourceType, sourceRef };
+    if (displayName !== undefined) body.displayName = displayName;
+    const res = await fetch(`${base}/api/workspaces/${encodeURIComponent(workspace)}/resources`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const payload = (await res.json()) as CreateWorkspaceResourceResponse & { error?: string };
+    if (!res.ok) throw new Error(payload.error ?? `workspace-resource add failed: ${res.status}`);
+    if (json) console.log(JSON.stringify(payload));
+    else
+      console.log(
+        `${payload.resource.id}\t${payload.resource.purpose}\t${payload.resource.sourceType}\t${payload.resource.status}\t${payload.resource.sourceRef}`,
+      );
+    return payload;
+  }
+
+  if (sub === 'remove') {
+    const resource = flag('--resource');
+    if (!workspace || !resource) {
+      throw new Error('od workspace-resource remove --workspace <id> --resource <id> required');
+    }
+    const res = await fetch(
+      `${base}/api/workspaces/${encodeURIComponent(workspace)}/resources/${encodeURIComponent(resource)}`,
+      { method: 'DELETE' },
+    );
+    if (!res.ok) {
+      const p = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(p.error ?? `workspace-resource remove failed: ${res.status}`);
+    }
+    if (json) console.log(JSON.stringify({ removed: true }));
+    else console.log(`removed ${resource}`);
+    return { removed: true };
+  }
+
+  // default: list
+  if (!workspace) throw new Error('od workspace-resource list --workspace <id> required');
+  const res = await fetch(`${base}/api/workspaces/${encodeURIComponent(workspace)}/resources`);
+  const payload = (await res.json()) as ListWorkspaceResourcesResponse & { error?: string };
+  if (!res.ok) throw new Error(payload.error ?? `workspace-resource list failed: ${res.status}`);
+  if (json) console.log(JSON.stringify(payload));
+  else
+    for (const r of payload.resources) {
+      console.log(`${r.id}\t${r.purpose}\t${r.sourceType}\t${r.status}\t${r.sourceRef}`);
+    }
   return payload;
 }
 
