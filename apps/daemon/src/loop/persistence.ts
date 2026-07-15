@@ -3,6 +3,15 @@ import { randomUUID } from 'node:crypto';
 
 type SqliteDb = Database.Database;
 
+/** Add a column to an existing table idempotently. SQLite has no
+ *  ADD COLUMN IF NOT EXISTS before 3.35; PRAGMA table_info is the safe guard
+ *  that also keeps fresh DBs (created with the column already present) clean. */
+function ensureColumn(db: SqliteDb, table: string, column: string, definition: string): void {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  if (cols.some((c) => c.name === column)) return;
+  db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition};`);
+}
+
 export interface WorkspaceRow {
   id: string;
   name: string;
@@ -44,6 +53,8 @@ export function migrateLoop(db: SqliteDb): void {
       source_ref TEXT NOT NULL,
       auth_scope TEXT,
       local_root TEXT NOT NULL,
+      base_branch TEXT NOT NULL DEFAULT 'master',
+      push_remote TEXT NOT NULL DEFAULT 'origin',
       sync_status TEXT NOT NULL DEFAULT 'idle',
       sync_error TEXT,
       last_synced_at INTEGER,
@@ -145,6 +156,11 @@ export function migrateLoop(db: SqliteDb): void {
     );
     CREATE INDEX IF NOT EXISTS idx_approval_plan ON approval_records (design_plan_id);
   `);
+
+  // Execution-config columns on workspace_repositories: fresh DBs get them from
+  // the CREATE TABLE above; existing DBs are upgraded idempotently here.
+  ensureColumn(db, 'workspace_repositories', 'base_branch', "TEXT NOT NULL DEFAULT 'master'");
+  ensureColumn(db, 'workspace_repositories', 'push_remote', "TEXT NOT NULL DEFAULT 'origin'");
 }
 
 export function insertWorkspace(
@@ -184,6 +200,8 @@ export interface RepoRow {
   sourceRef: string;
   authScope: unknown | null;
   localRoot: string;
+  baseBranch: string;
+  pushRemote: string;
   syncStatus: 'idle' | 'syncing' | 'ok' | 'error';
   syncError: string | null;
   lastSyncedAt: number | null;
@@ -193,6 +211,7 @@ export interface RepoRow {
 const REPO_COLS = `
   id, workspace_id AS workspaceId, kind, source_type AS sourceType,
   source_ref AS sourceRef, auth_scope AS authScope, local_root AS localRoot,
+  base_branch AS baseBranch, push_remote AS pushRemote,
   sync_status AS syncStatus, sync_error AS syncError,
   last_synced_at AS lastSyncedAt, created_at AS createdAt
 `;
@@ -205,14 +224,18 @@ export interface InsertRepoInput {
   sourceRef: string;
   authScope: string | null;
   localRoot: string;
+  baseBranch?: string;
+  pushRemote?: string;
 }
 
 export function insertRepo(db: SqliteDb, input: InsertRepoInput): RepoRow {
   const createdAt = Date.now();
   db.prepare(
     `INSERT INTO workspace_repositories
-      (id, workspace_id, kind, source_type, source_ref, auth_scope, local_root, sync_status, created_at)
-     VALUES (@id, @workspace_id, @kind, @source_type, @source_ref, @auth_scope, @local_root, 'idle', @created_at)`,
+      (id, workspace_id, kind, source_type, source_ref, auth_scope, local_root,
+       base_branch, push_remote, sync_status, created_at)
+     VALUES (@id, @workspace_id, @kind, @source_type, @source_ref, @auth_scope, @local_root,
+       @base_branch, @push_remote, 'idle', @created_at)`,
   ).run({
     id: input.id,
     workspace_id: input.workspaceId,
@@ -221,6 +244,8 @@ export function insertRepo(db: SqliteDb, input: InsertRepoInput): RepoRow {
     source_ref: input.sourceRef,
     auth_scope: input.authScope,
     local_root: input.localRoot,
+    base_branch: input.baseBranch ?? 'master',
+    push_remote: input.pushRemote ?? 'origin',
     created_at: createdAt,
   });
   return getRepo(db, input.id)!;
@@ -265,6 +290,19 @@ export function updateRepoSync(
 
 export function setRepoSyncing(db: SqliteDb, id: string): void {
   updateRepoSync(db, id, { status: 'syncing' });
+}
+
+export function updateRepoExecConfig(
+  db: SqliteDb,
+  id: string,
+  patch: { baseBranch?: string; pushRemote?: string },
+): void {
+  const sets: string[] = [];
+  const vals: unknown[] = [];
+  if (patch.baseBranch !== undefined) { sets.push('base_branch = ?'); vals.push(patch.baseBranch); }
+  if (patch.pushRemote !== undefined) { sets.push('push_remote = ?'); vals.push(patch.pushRemote); }
+  if (sets.length === 0) return;
+  db.prepare(`UPDATE workspace_repositories SET ${sets.join(', ')} WHERE id = ?`).run(...vals, id);
 }
 
 export function deleteRepo(db: SqliteDb, id: string): void {

@@ -12,6 +12,8 @@ export interface RepoBinding {
   sourceRef: string;
   authScope: unknown | null;
   localRoot: string;
+  baseBranch: string;     // execution base branch, default 'master'
+  pushRemote: string;     // execution push remote, default 'origin'
   syncStatus: RepoSyncStatus;
   syncError: string | null;
   lastSyncedAt: number | null;
@@ -24,8 +26,17 @@ export interface BindRepoRequest {
   sourceType: RepoSourceType;
   sourceRef: string;
   authScope?: unknown;
+  baseBranch?: string;
+  pushRemote?: string;
 }
 export interface BindRepoResponse { repo: RepoBinding; }
+
+// PATCH /api/workspaces/:workspaceId/repos/:repoId
+export interface UpdateRepoRequest {
+  baseBranch?: string;
+  pushRemote?: string;
+}
+export interface UpdateRepoResponse { repo: RepoBinding; }
 
 // GET /api/workspaces/:workspaceId/repos
 export interface ListReposResponse { repos: RepoBinding[]; }
