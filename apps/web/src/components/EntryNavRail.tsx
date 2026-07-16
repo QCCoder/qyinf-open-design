@@ -12,7 +12,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { EntryHelpMenu } from './EntryHelpMenu';
 import { Icon } from './Icon';
 import { useT } from '../i18n';
-import { navigate, useRoute } from '../router';
+import { navigate, useRoute, type EntryHomeView } from '../router';
 import { LIBRARY_UI_VISIBLE } from '../features/libraryUi';
 
 export type EntryView =
@@ -24,11 +24,12 @@ export type EntryView =
   | 'design-systems'
   | 'library'
   | 'brands'
-  | 'integrations';
+  | 'integrations'
+  | 'workspace';
 
 interface Props {
   view: EntryView;
-  onViewChange: (view: EntryView) => void;
+  onViewChange: (view: EntryHomeView) => void;
   onNewProject: () => void;
   newProjectDisabled?: boolean;
   /** When false the rail is collapsed (hidden off-canvas) on the entry view. */
@@ -80,7 +81,7 @@ export function EntryNavRail({
 
   // Once opened the rail stays docked (Manus-style); navigating between
   // destinations no longer collapses it.
-  const selectView = (next: EntryView) => {
+  const selectView = (next: EntryHomeView) => {
     onViewChange(next);
   };
 

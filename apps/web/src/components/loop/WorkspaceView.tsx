@@ -23,6 +23,8 @@ import styles from './WorkspaceView.module.css';
 
 type WorkspaceViewKind = 'overview' | 'backlog' | 'skills' | 'repos';
 
+export type { WorkspaceViewKind };
+
 interface Props {
   workspaceId: string;
   view: WorkspaceViewKind;
