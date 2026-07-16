@@ -56,7 +56,7 @@ timestamp: 2026-07-12
 
 ## Execution Task
 
-`ExecutionTask` 表示对一个已批准 Design Plan 的受控执行尝试，关联 Backlog Requirement、执行 agent、开始/结束时间、状态、验证结果、交付摘要和可选 PR/MR 信息。它不代表通用聊天会话，也不应在批准前创建。
+`ExecutionTask` 表示对一个已批准 Design Plan 的受控执行尝试，关联 Backlog Requirement、执行 agent、开始/结束时间、状态、验证结果、交付摘要和可选 PR/MR 信息。它不代表通用聊天会话，也不应在批准前创建。Phase 2 P2.1 已持久化：`execution_tasks`、`execution_repository_runs`、`execution_validation_runs`、`execution_events`（见 `apps/daemon/src/loop/persistence.ts`）；执行状态以这些表为准，不以 `/api/runs` 为模型。
 
 ## Worktree
 

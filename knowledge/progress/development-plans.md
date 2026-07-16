@@ -24,6 +24,6 @@ timestamp: 2026-07-12
 
 | 计划 | 阶段 | 状态 | 进入条件 |
 | --- | --- | --- | --- |
-| Worktree Execution Loop | P2 | 待开始 | Phase 1 的设计审查闭环可用，且执行前审批边界已明确。 |
+| Worktree Execution Loop | P2 | P2.1 Execution Core 完成（`cxin-main` `f45b371bc`→`377cfa47a`；自有测试 10/10 绿、typecheck+guard 绿；⚠️ 预存 `server.ts` esbuild transform 阻塞致全量门禁跳过）；计划 `docs/superpowers/plans/2026-07-15-phase2-p2.1-execution-core.md`；下一步 P2.2/P2.3 | Phase 1 的设计审查闭环可用，且执行前审批边界已明确。 |
 | Self-Improving Loop | P3 | 待开始 | Phase 2 已能交付 worktree diff 和验证结果，供 proposal 生成与审查使用。 |
 | Team Scale | P4 | 待开始 | Phase 3 的 proposal 审查与应用记录稳定，具备团队协作扩展基础。 |

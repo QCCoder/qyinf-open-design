@@ -30,6 +30,14 @@ timestamp: 2026-07-12
 - **🎉🎉 Phase 1 Workspace Backlog Design Loop 全部完成（后端 1.1-1.5 + 前端 1.6）。设计闭环 CLI/API 与浏览器端到端可用。下一步：Phase 2 Worktree Execution Loop，或 Phase 1 前端打磨。**
 - [ ] **Slice 1.4 前置收紧**（opus review 指出）：`refreshRepo` 吞掉 `pull --ff-only` 失败（working tree 可能 stale 却报 `ok`）；文件浏览的符号链接逃逸（词法守卫，`statSync` 跟随 symlink）。在分析读取工作树前收紧（`realpath` 重校验 / `lstat`，pull 失败区别"无 upstream"与真失败）。
 
+### P2：Worktree Execution Loop
+
+- [x] Phase 2 总设计：`docs/superpowers/specs/2026-07-14-phase2-worktree-execution-loop-design.md`（已确认决策：Loop 专属 execution runner，不用 `/api/runs`；worktree 在 `OD_DATA_DIR/workspaces/<ws>/executions/<task>/worktrees/<repo>/`；repo binding 增 `baseBranch`(默认 master)/`pushRemote`(默认 origin)；分支 `loop/<slug>/<req>-<title>`，冲突加 `-exe_<short>`；验证 allowlist+cwd；逐 repo 验证通过才 commit+push；成功清 worktree，失败/阻塞留证据；不自动 PR/MR）。
+- [x] P2.1 实施计划：`docs/superpowers/plans/2026-07-15-phase2-p2.1-execution-core.md`（按 superpowers:writing-plans；测试面已精简为 4 个集成测试）。
+- [x] **P2.1 Execution Core 实现**：`cxin-main`（commits `f45b371bc` → `377cfa47a`）。新增 `packages/contracts/src/api/execution.ts` + `loop/{target-repos,branch-name,validation-policy,execution-git,execution-runner,execution-routes}.ts`；`persistence.ts` 加 4 张表（execution_tasks/repository_runs/validation_runs/events）+ `workspace_repositories` 增 `base_branch`/`push_remote`（`ensureColumn` 幂等 ALTER）；`repo-routes.ts` POST/PATCH exec config + `registry.ts` 注册 execution 路由；`od execution create|list|show` + `od repo bind/update --base-branch/--push-remote`。执行 runner 镜像 `runAnalysis`（注入式 `agentRunner`，真实 `execFile` git/验证，证据自算不信 agent）。自有测试 10/10 绿（`loop-repo-exec-config` 2 + `loop-execution-runner` 5：delivered/验证失败留 worktree/阻塞-base-branch/阻塞-多 repo/不安全命令被拒 + `loop-execution-routes` 3）；root typecheck + guard 绿。
+- **⚠️ 已知阻塞（预存，非 P2.1 引入）**：`apps/daemon/src/server.ts` 在 esbuild 0.27.7（vitest transform）下报 11 处 "symbol already declared"（如 `analyticsService` 在 2399/2709、`terminalService` 在 2413/2723 两个合法 TS 作用域，tsc 编译通过，esbuild 误并作用域，疑 2413–2709 区间有模板字面量/正则让 esbuild 括号计数错位）。最近 server.ts 改动是 `dbc70663` merge（早于本批工作）。影响：所有 import `server.ts` 的测试无法运行——含 `loop-execution-cli`（P2.1）、`loop-review-cli`、`loop-skill-cli`（既有）及全部 `server-*` 套件；**全量 daemon 套件门禁据此跳过**。修 server.ts 作为独立 follow-up。
+- [ ] 下一步：P2.2 Events and Control（events SSE / cancel / retry / cleanup / 卡死恢复），或 P2.3 Web Execution UI。前置：先解 server.ts transform 阻塞以恢复全量门禁。
+
 ## 已完成
 
 ### P0：知识库重构

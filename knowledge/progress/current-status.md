@@ -18,7 +18,7 @@ timestamp: 2026-07-12
 
 - 已完成：Phase 0 知识库重构（README、当前决策、产品总览、模块树、模块、架构/进度真源、OKF 校验）。
 - 已完成：**🎉 Phase 1 Workspace Backlog Design Loop（后端 Slices 1.1-1.5 + 前端 Slice 1.6）**——设计闭环 CLI/API **和浏览器**端到端可用。详见[执行计划](/progress/execution-plan.md)。
-- 当前下一步：**Phase 2 Worktree Execution Loop**（从 `approved_for_execution` 的 Design Plan 创建 Execution Task + 隔离 worktree + 执行/验证/交付本地 diff）。或先做 Phase 1 前端打磨（error/empty 区分、Playwright e2e、OD 旧入口隐藏、skills per-workspace 落盘）。
+- 当前下一步：**Phase 2 Worktree Execution Loop**。**🎉 P2.1 Execution Core 已完成**（`cxin-main` `f45b371bc`→`377cfa47a`）：从 `approved_for_execution` Design Plan 创建 Execution Task → 隔离 worktree（`OD_DATA_DIR/.../executions/<task>/worktrees/<repo>/`）→ 执行 agent → allowlist 验证 → 逐 repo commit + push 配置 remote → 成功清 worktree / 失败·阻塞留证据 + audit；`od execution create|list|show` + `od repo bind/update --base-branch/--push-remote`。自有测试 10/10 绿、typecheck + guard 绿。**⚠️ 预存阻塞**：`apps/daemon/src/server.ts` 在 esbuild 0.27.7 下 transform 失败，导致全量 daemon 套件门禁跳过（详见执行计划）。下一步：P2.2 Events and Control 或 P2.3 Web Execution UI；前置为修 server.ts transform。
 
 ## 暂不做
 

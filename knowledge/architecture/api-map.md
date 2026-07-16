@@ -38,7 +38,7 @@ timestamp: 2026-07-12
 | planned | `POST /api/workspaces/:workspaceId/repos/:repositoryId/refresh` | 刷新 Git 绑定。 |
 | planned | `DELETE /api/workspaces/:workspaceId/repos/:repositoryId` | 移除绑定。 |
 | planned | `GET /api/workspaces/:workspaceId/repos/:repositoryId/files` | 浏览受绑定根目录约束的文件树。 |
-| planned | `PATCH /api/workspaces/:workspaceId/repos/:repositoryId` | 更新授权范围、分支和同步配置。 |
+| current | `PATCH /api/workspaces/:workspaceId/repos/:repositoryId` | 更新执行配置 baseBranch/pushRemote（P2.1）。 |
 
 ## Skill/Plugin
 
@@ -74,8 +74,9 @@ timestamp: 2026-07-12
 
 | 状态 | 方法与路径 | 责任 |
 |---|---|---|
-| planned | `POST /api/workspaces/:workspaceId/design-plans/:designPlanId/executions` | 仅在 Review Gate 批准后创建 Execution Task。 |
-| planned | `GET /api/workspaces/:workspaceId/executions/:executionTaskId` | 读取 Execution Task、验证、diff 与交付摘要。 |
+| current | `POST /api/workspaces/:workspaceId/design-plans/:designPlanId/executions` | 仅在 Review Gate 批准后创建并同步执行 Execution Task（P2.1）。 |
+| current | `GET /api/workspaces/:workspaceId/executions` | 列出 workspace 的 Execution Task（P2.1）。 |
+| current | `GET /api/workspaces/:workspaceId/executions/:executionTaskId` | 读取 Execution Task、repo runs、validation runs、events（P2.1）。 |
 | planned | `GET /api/workspaces/:workspaceId/executions/:executionTaskId/events` | 订阅执行与验证事件。 |
 | planned | `GET /api/workspaces/:workspaceId/executions/:executionTaskId/worktrees` | 列出关联 Worktree。 |
 | planned | `POST /api/workspaces/:workspaceId/executions/:executionTaskId/pull-request` | 在用户显式请求后创建 PR/MR。 |
