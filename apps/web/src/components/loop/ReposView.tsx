@@ -1,4 +1,4 @@
-// CXIN Loop — Workspace Repos view.
+// CXIN Loop — Workspace Repos view (native OD styling).
 //
 // Backed by /api/workspaces/:id/repos*:
 //   - bind form (kind code|knowledge, source-type git|local, source-ref) →
@@ -13,8 +13,12 @@
 //     clickable single-level listing; directories drill in by appending to
 //     `path`, and a breadcrumb walks back up. Path containment is enforced
 //     by the daemon (403 on escape); a bad drill just clears the listing.
+//
+// Styling uses global OD classes (tab-panel / tab-panel-toolbar /
+// automations-saved__list / automation-row / design-card-tag / tab-empty) +
+// token-driven inline color for sync/error states — no CSS Module.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 
 import { Button, Input, Select } from '@open-design/components';
 import type {
@@ -32,11 +36,18 @@ import {
   fetchRepos,
   refreshRepo,
 } from '../../providers/loop';
-import styles from './ReposView.module.css';
 
 interface Props {
   workspaceId: string;
 }
+
+const SYNC_BADGE_STYLE: Partial<Record<RepoBinding['syncStatus'], CSSProperties>> = {
+  ok: { color: 'var(--green)' },
+  error: { color: 'var(--red)' },
+  syncing: { color: 'var(--amber)' },
+};
+
+const ERROR_TEXT_STYLE: CSSProperties = { color: 'var(--red)' };
 
 export default function ReposView({ workspaceId }: Props) {
   const t = useT();
@@ -189,160 +200,145 @@ export default function ReposView({ workspaceId }: Props) {
   if (selectedRepo) {
     const segs = browsePath.split('/').filter(Boolean);
     return (
-      <section className={styles.root}>
-        <div className={styles.browseHead}>
-          <button type="button" className={styles.backLink} onClick={exitBrowse}>
+      <div className="tab-panel">
+        <div className="automations-section-head">
+          <Button variant="ghost" onClick={exitBrowse}>
             ← {t('loop.common.back')}
-          </button>
-          <h2 className={styles.browseTitle}>
+          </Button>
+          <span className="automations-section__label">
             {t('loop.repos.files')} · {selectedRepo.sourceRef}
-          </h2>
+          </span>
         </div>
 
-        <nav className={styles.breadcrumb} aria-label={t('loop.repos.files')}>
-          <button
-            type="button"
-            className={styles.crumb}
-            onClick={() => gotoDepth(0)}
-          >
+        <nav aria-label={t('loop.repos.files')}>
+          <Button variant="ghost" onClick={() => gotoDepth(0)}>
             {t('loop.repos.root')}
-          </button>
+          </Button>
           {segs.map((seg, i) => (
-            <span key={`${seg}-${i}`} className={styles.crumbItem}>
-              <span className={styles.crumbSep}>/</span>
-              <button
-                type="button"
-                className={styles.crumb}
-                onClick={() => gotoDepth(i + 1)}
-              >
+            <span key={`${seg}-${i}`}>
+              {' / '}
+              <Button variant="ghost" onClick={() => gotoDepth(i + 1)}>
                 {seg}
-              </button>
+              </Button>
             </span>
           ))}
         </nav>
 
         {entriesLoading ? (
-          <div className={styles.state}>{t('loop.common.loading')}</div>
+          <div className="tab-empty">{t('loop.common.loading')}</div>
         ) : entries.length === 0 ? (
-          <div className={styles.state}>{t('loop.repos.none')}</div>
+          <div className="tab-empty">{t('loop.repos.none')}</div>
         ) : (
-          <ul className={styles.fileList}>
+          <ul className="automations-saved__list">
             {entries.map((entry) => (
-              <li key={entry.name} className={styles.fileRow}>
-                {entry.type === 'dir' ? (
-                  <button
-                    type="button"
-                    className={styles.fileEntry}
-                    onClick={() => drillInto(entry.name)}
-                  >
-                    <span className={styles.fileIcon} aria-hidden="true">📁</span>
-                    <span className={styles.fileName}>{entry.name}</span>
-                  </button>
-                ) : (
-                  <span className={styles.fileEntryFile}>
-                    <span className={styles.fileIcon} aria-hidden="true">📄</span>
-                    <span className={styles.fileName}>{entry.name}</span>
-                  </span>
-                )}
+              <li key={entry.name} className="automation-row">
+                <div className="automation-row__main">
+                  <div className="automation-row__content">
+                    {entry.type === 'dir' ? (
+                      <button
+                        type="button"
+                        className="automation-row__title"
+                        onClick={() => drillInto(entry.name)}
+                      >
+                        📁 {entry.name}
+                      </button>
+                    ) : (
+                      <span className="automation-row__title">📄 {entry.name}</span>
+                    )}
+                  </div>
+                </div>
               </li>
             ))}
           </ul>
         )}
-      </section>
+      </div>
     );
   }
 
   // --- Repo list + bind form -------------------------------------------
   return (
-    <section className={styles.root}>
+    <div className="tab-panel">
       <form
-        className={styles.bindForm}
         onSubmit={(e) => {
           e.preventDefault();
           void handleBind();
         }}
       >
-        <h2 className={styles.blockTitle}>{t('loop.repos.bind')}</h2>
-        <div className={styles.bindRow}>
-          <Select
-            aria-label={t('loop.repos.bind')}
-            className={styles.bindSelect}
-            value={kind}
-            onChange={(e) => setKind(e.target.value as RepoKind)}
-            disabled={binding}
-          >
-            <option value="code">{t('loop.repos.kind.code')}</option>
-            <option value="knowledge">{t('loop.repos.kind.knowledge')}</option>
-          </Select>
-          <Select
-            aria-label={t('loop.repos.source.git')}
-            className={styles.bindSelect}
-            value={sourceType}
-            onChange={(e) => setSourceType(e.target.value as RepoSourceType)}
-            disabled={binding}
-          >
-            <option value="git">{t('loop.repos.source.git')}</option>
-            <option value="local">{t('loop.repos.source.local')}</option>
-          </Select>
-          <Input
-            aria-label={t('loop.repos.sourceRef')}
-            className={styles.bindInput}
-            placeholder={t('loop.repos.sourceRef')}
-            value={sourceRef}
-            onChange={(e) => {
-              setSourceRef(e.target.value);
-              if (bindError) setBindError(null);
-            }}
-            disabled={binding}
-            autoComplete="off"
-          />
-          <Button variant="primary" type="submit" disabled={!canBind}>
-            {binding ? t('loop.common.loading') : t('loop.repos.bindAction')}
-          </Button>
+        <div className="automations-section-head">
+          <span className="automations-section__label">{t('loop.repos.bind')}</span>
         </div>
-        {bindError ? <p className={styles.bindError}>{bindError}</p> : null}
-      </form>
-
-      {loading ? (
-        <div className={styles.state}>{t('loop.common.loading')}</div>
-      ) : error ? (
-        <div className={styles.state}>
-          <div className={styles.stateRow}>
-            <span>{t('loop.common.error')}</span>
-            <Button variant="primary" onClick={() => void load()}>
-              {t('loop.common.retry')}
+        <div className="tab-panel-toolbar">
+          <div className="toolbar-left">
+            <Select
+              aria-label={t('loop.repos.bind')}
+              value={kind}
+              onChange={(e) => setKind(e.target.value as RepoKind)}
+              disabled={binding}
+            >
+              <option value="code">{t('loop.repos.kind.code')}</option>
+              <option value="knowledge">{t('loop.repos.kind.knowledge')}</option>
+            </Select>
+            <Select
+              aria-label={t('loop.repos.source.git')}
+              value={sourceType}
+              onChange={(e) => setSourceType(e.target.value as RepoSourceType)}
+              disabled={binding}
+            >
+              <option value="git">{t('loop.repos.source.git')}</option>
+              <option value="local">{t('loop.repos.source.local')}</option>
+            </Select>
+            <Input
+              aria-label={t('loop.repos.sourceRef')}
+              placeholder={t('loop.repos.sourceRef')}
+              value={sourceRef}
+              onChange={(e) => {
+                setSourceRef(e.target.value);
+                if (bindError) setBindError(null);
+              }}
+              disabled={binding}
+              autoComplete="off"
+            />
+          </div>
+          <div className="toolbar-right">
+            <Button variant="primary" type="submit" disabled={!canBind}>
+              {binding ? t('loop.common.loading') : t('loop.repos.bindAction')}
             </Button>
           </div>
         </div>
+        {bindError ? <p style={ERROR_TEXT_STYLE}>{bindError}</p> : null}
+      </form>
+
+      {loading ? (
+        <div className="tab-empty">{t('loop.common.loading')}</div>
+      ) : error ? (
+        <div className="tab-empty">
+          <span>{t('loop.common.error')}</span>{' '}
+          <Button variant="primary" onClick={() => void load()}>
+            {t('loop.common.retry')}
+          </Button>
+        </div>
       ) : repos.length === 0 ? (
-        <div className={styles.state}>{t('loop.repos.none')}</div>
+        <div className="tab-empty">{t('loop.repos.none')}</div>
       ) : (
-        <ul className={styles.list}>
-          {repos.map((repo) => {
-            const syncTint =
-              repo.syncStatus === 'ok'
-                ? styles.badgeOk
-                : repo.syncStatus === 'error'
-                  ? styles.badgeError
-                  : repo.syncStatus === 'syncing'
-                    ? styles.badgeSyncing
-                    : '';
-            return (
-            <li key={repo.id} className={styles.row}>
-              <div className={styles.rowMain}>
-                <p className={styles.rowSource}>{repo.sourceRef}</p>
-                <div className={styles.rowMeta}>
-                  <span className={styles.badge}>{t(`loop.repos.kind.${repo.kind}`)}</span>
-                  <span className={styles.badge}>{t(`loop.repos.source.${repo.sourceType}`)}</span>
-                  <span className={`${styles.badge} ${syncTint}`}>
-                    {t(`loop.repos.sync.${repo.syncStatus}`)}
-                  </span>
+        <ul className="automations-saved__list">
+          {repos.map((repo) => (
+            <li key={repo.id} className="automation-row">
+              <div className="automation-row__main">
+                <div className="automation-row__content">
+                  <p className="automation-row__title">{repo.sourceRef}</p>
+                  <div className="automation-row__meta">
+                    <span className="design-card-tag">{t(`loop.repos.kind.${repo.kind}`)}</span>
+                    <span className="design-card-tag">{t(`loop.repos.source.${repo.sourceType}`)}</span>
+                    <span className="design-card-tag" style={SYNC_BADGE_STYLE[repo.syncStatus]}>
+                      {t(`loop.repos.sync.${repo.syncStatus}`)}
+                    </span>
+                  </div>
+                  {repo.syncStatus === 'error' && repo.syncError ? (
+                    <p style={ERROR_TEXT_STYLE}>{repo.syncError}</p>
+                  ) : null}
                 </div>
-                {repo.syncStatus === 'error' && repo.syncError ? (
-                  <p className={styles.syncError}>{repo.syncError}</p>
-                ) : null}
               </div>
-              <div className={styles.rowActions}>
+              <div className="automation-row__actions">
                 <Button variant="default" onClick={() => selectRepo(repo.id)}>
                   {t('loop.repos.browse')}
                 </Button>
@@ -351,25 +347,20 @@ export default function ReposView({ workspaceId }: Props) {
                   onClick={() => void handleRefresh(repo)}
                   disabled={refreshingId === repo.id}
                 >
-                  {refreshingId === repo.id
-                    ? t('loop.repos.refreshing')
-                    : t('loop.repos.refresh')}
+                  {refreshingId === repo.id ? t('loop.repos.refreshing') : t('loop.repos.refresh')}
                 </Button>
                 <Button
                   variant="default"
                   onClick={() => void handleRemove(repo)}
                   disabled={removingId === repo.id}
                 >
-                  {removingId === repo.id
-                    ? t('loop.repos.removing')
-                    : t('loop.repos.remove')}
+                  {removingId === repo.id ? t('loop.repos.removing') : t('loop.repos.remove')}
                 </Button>
               </div>
             </li>
-            );
-          })}
+          ))}
         </ul>
       )}
-    </section>
+    </div>
   );
 }
