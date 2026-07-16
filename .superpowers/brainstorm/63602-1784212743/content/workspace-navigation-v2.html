@@ -1,0 +1,46 @@
+<h2>A 修订版：Workspace 提供作用域，不折叠 OD 能力</h2>
+<p class="subtitle">OD 的现有一级入口全部保留。切换 Workspace 后，带作用域的能力自动展示当前 Workspace 内容；真正的全局库仍有清晰入口。</p>
+
+<div class="mockup">
+  <div class="mockup-header">Main Workspace · Open Design</div>
+  <div class="mockup-body" style="padding:0">
+    <div style="display:flex;min-height:480px;background:#fff;text-align:left">
+      <aside style="width:210px;background:#191a1d;color:#f8f8f6;padding:18px 14px;box-sizing:border-box">
+        <div style="font-weight:750;font-size:17px;padding:2px 9px 20px">Open Design</div>
+        <div style="padding:10px 11px;background:#34363c;border:1px solid #484b52;border-radius:8px;margin-bottom:18px;font-size:13px">◆ Main Workspace <span style="float:right">⌄</span></div>
+        <div class="label" style="color:#8d9098;padding:0 9px 5px">当前 WORKSPACE</div>
+        <div style="padding:8px 9px;background:#2b2d32;border-radius:6px">Overview</div>
+        <div style="padding:8px 9px">Chat</div>
+        <div style="padding:8px 9px">Projects</div>
+        <div style="padding:8px 9px">Artifacts</div>
+        <div style="padding:8px 9px">Backlog</div>
+        <div style="padding:8px 9px">Repositories</div>
+        <div style="padding:8px 9px">Automations</div>
+        <div class="label" style="color:#8d9098;padding:18px 9px 5px">OD 能力</div>
+        <div style="padding:8px 9px">Design Systems <span style="float:right;color:#8d9098">3 linked</span></div>
+        <div style="padding:8px 9px">Skills & Plugins <span style="float:right;color:#8d9098">7 installed</span></div>
+        <div style="padding:8px 9px">Library</div>
+        <div style="padding:8px 9px">Marketplace</div>
+        <div style="padding:16px 9px 8px;color:#aaa">Settings</div>
+      </aside>
+      <main style="flex:1;padding:28px 32px;box-sizing:border-box">
+        <div style="color:#777;font-size:12px">WORKSPACE OVERVIEW</div>
+        <h3 style="margin:7px 0 4px;font-size:25px">Main Workspace</h3>
+        <p style="color:#777;margin-top:0">所有聊天、项目、产物和执行都归属这里；OD 能力保持完整可见。</p>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:25px">
+          <div style="padding:16px;border:1px solid #ddd;border-radius:10px"><b>Projects</b><div style="font-size:28px;margin-top:12px">8</div></div>
+          <div style="padding:16px;border:1px solid #ddd;border-radius:10px"><b>Artifacts</b><div style="font-size:28px;margin-top:12px">26</div></div>
+          <div style="padding:16px;border:1px solid #ddd;border-radius:10px"><b>Backlog</b><div style="font-size:28px;margin-top:12px">12</div></div>
+        </div>
+        <div style="margin-top:18px;padding:18px;border:1px solid #ddd;border-radius:10px"><b>当前 Workspace 使用的 OD 能力</b><p style="color:#777;margin-bottom:0">Design System: Acme Brand　·　Skills: 7　·　Plugins: 2</p></div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<div class="options">
+  <div class="option" data-choice="a2" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content"><h3>确认这个修订方向</h3><p>Workspace 是顶部作用域；OD 一级能力不隐藏。Design Systems、Skills、Plugins 页面同时提供“当前 Workspace 已关联”和“浏览全局库”。</p></div>
+  </div>
+</div>
