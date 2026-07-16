@@ -205,6 +205,7 @@ export interface ProjectMetadata {
 
 export interface Project {
   id: string;
+  workspaceId: string;
   name: string;
   skillId: string | null;
   designSystemId: string | null;

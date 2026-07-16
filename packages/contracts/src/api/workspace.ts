@@ -70,3 +70,30 @@ export interface AuditEvent {
 export interface ListAuditEventsResponse {
   events: AuditEvent[];
 }
+
+export type WorkspaceCapabilityType = 'design-system' | 'skill' | 'plugin';
+
+export interface WorkspaceCapabilityBinding {
+  id: string;
+  workspaceId: string;
+  capabilityType: WorkspaceCapabilityType;
+  capabilityId: string;
+  versionId?: string | null;
+  enabled: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface InstallWorkspaceCapabilityRequest {
+  capabilityType: WorkspaceCapabilityType;
+  capabilityId: string;
+  versionId?: string | null;
+}
+
+export interface InstallWorkspaceCapabilityResponse {
+  binding: WorkspaceCapabilityBinding;
+}
+
+export interface ListWorkspaceCapabilityBindingsResponse {
+  bindings: WorkspaceCapabilityBinding[];
+}
