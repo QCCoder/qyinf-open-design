@@ -38,6 +38,20 @@ const TABS: ReadonlyArray<{ key: WorkspaceViewKind; label: keyof Dict }> = [
   { key: 'repos', label: 'loop.workspace.tab.repos' },
 ];
 
+// Normalize the overview so a daemon that predates the unified-resource
+// change (no `resources` / `resourceCounts` in the response) doesn't crash
+// the Overview — the cards and summary simply render against empty defaults.
+function normalizeOverview(
+  res: WorkspaceOverviewResponse | null,
+): WorkspaceOverviewResponse | null {
+  if (!res) return null;
+  return {
+    ...res,
+    resources: res.resources ?? [],
+    resourceCounts: res.resourceCounts ?? {},
+  };
+}
+
 export function WorkspaceView({ workspaceId, view, runtimeConfigured = false }: Props) {
   const t = useT();
 
@@ -54,7 +68,7 @@ export function WorkspaceView({ workspaceId, view, runtimeConfigured = false }: 
     fetchOverview(workspaceId)
       .then((res) => {
         if (!cancelled) {
-          setOverview(res);
+          setOverview(normalizeOverview(res));
           setLoading(false);
         }
       })
@@ -79,7 +93,7 @@ export function WorkspaceView({ workspaceId, view, runtimeConfigured = false }: 
     setError(false);
     fetchOverview(workspaceId)
       .then((res) => {
-        setOverview(res);
+        setOverview(normalizeOverview(res));
         setLoading(false);
       })
       .catch(() => {
