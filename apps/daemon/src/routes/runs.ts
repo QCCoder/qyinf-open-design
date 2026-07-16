@@ -39,6 +39,7 @@ import {
   updateProject,
   upsertMessage,
 } from '../db.js';
+import { ensureMainWorkspace, workspaceExists } from '../loop/persistence.js';
 import { readVelaLoginStatus } from '../integrations/vela.js';
 import {
   deriveLangfuseDeliveryState,
@@ -101,6 +102,7 @@ type RunDeliveryTarget = 'managed-project' | 'external-project' | 'none';
 
 interface ProjectRecord {
   id: string;
+  workspaceId: string;
   name: string;
   designSystemId?: string | null;
   metadata?: ProjectMetadata;
@@ -168,6 +170,7 @@ interface ChatRun {
 }
 
 interface RunCreateMeta extends JsonRecord {
+  workspaceId?: string;
   projectId?: string;
   conversationId?: string;
   assistantMessageId?: string;
@@ -1404,9 +1407,12 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
     res.json(body);
   });
 
-  app.post('/api/chat', (req: ApiRequest, res: ApiResponse) => {
+  function handleWorkspaceChat(req: ApiRequest, res: ApiResponse, workspaceId: string) {
     if (ctx.lifecycle.isDaemonShuttingDown()) {
       return sendApiError(res, 503, 'UPSTREAM_UNAVAILABLE', 'daemon is shutting down');
+    }
+    if (!workspaceExists(db, workspaceId)) {
+      return sendApiError(res, 404, 'NOT_FOUND', 'workspace not found');
     }
     const requestBody = toJsonRecord(req.body);
     const mediaExecution = parseMediaExecutionPolicyInput(requestBody.mediaExecution);
@@ -1421,6 +1427,9 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
     if (typeof requestBody.projectId === 'string' && requestBody.projectId) {
       try {
         chatProject = toProjectRecord(getProject(db, requestBody.projectId));
+        if (!chatProject || chatProject.workspaceId !== workspaceId) {
+          return sendApiError(res, 404, 'PROJECT_NOT_FOUND', 'project not found');
+        }
         assertSandboxProjectRootAvailable(chatProject?.metadata);
       } catch (err) {
         if (err instanceof SandboxImportedProjectError) {
@@ -1444,6 +1453,7 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
     }
     const meta = {
       ...requestBody,
+      workspaceId,
       mediaExecution: mediaExecution.policy,
       toolBundle: toolBundle.bundle,
       ...(chatProject?.metadata ? { projectMetadata: chatProject.metadata } : {}),
@@ -1452,5 +1462,18 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
     design.runs.stream(run, req, res);
     reconcileAssistantMessageOnRunEnd(db, design.runs, run);
     design.runs.start(run, () => startChatRun(meta, run));
+  }
+
+  app.post('/api/workspaces/:workspaceId/chat', (req: ApiRequest, res: ApiResponse) => {
+    const workspaceId = req.params.workspaceId;
+    if (typeof workspaceId !== 'string' || !workspaceId) {
+      return sendApiError(res, 400, 'BAD_REQUEST', 'workspaceId required');
+    }
+    return handleWorkspaceChat(req, res, workspaceId);
+  });
+
+  app.post('/api/chat', (req: ApiRequest, res: ApiResponse) => {
+    const workspace = ensureMainWorkspace(db);
+    return handleWorkspaceChat(req, res, workspace.id);
   });
 }

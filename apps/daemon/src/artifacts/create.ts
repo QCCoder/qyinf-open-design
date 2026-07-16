@@ -4,6 +4,7 @@ import { inferLegacyManifest, validateArtifactManifestInput } from './manifest.j
 type JsonObject = Record<string, unknown>;
 
 export interface CreateProjectArtifactInput {
+  workspaceId?: string;
   name: string;
   content: string;
   encoding?: 'utf8' | 'base64' | string;
@@ -52,12 +53,23 @@ export function buildCreateArtifactRequestBody(input: CreateProjectArtifactInput
   };
 }
 
-export function resolveCreateArtifactManifest(input: CreateProjectArtifactInput): unknown {
+export function resolveCreateArtifactManifest(
+  input: CreateProjectArtifactInput,
+  projectId?: string,
+): unknown {
   const manifest = input.artifactManifest !== undefined && input.artifactManifest !== null
     ? input.artifactManifest
     : inferLegacyManifest(input.name);
   if (manifest) {
-    const validated = validateArtifactManifestInput(manifest, input.name);
+    const scopedManifest =
+      input.workspaceId && typeof manifest === 'object' && !Array.isArray(manifest)
+        ? {
+            ...manifest,
+            workspaceId: input.workspaceId,
+            ...(projectId ? { sourceProjectId: projectId } : {}),
+          }
+        : manifest;
+    const validated = validateArtifactManifestInput(scopedManifest, input.name);
     if (!validated.ok) {
       throw new ArtifactManifestInvalidError(validated.error);
     }
@@ -78,7 +90,7 @@ export async function createProjectArtifactFile(options: CreateProjectArtifactOp
     body,
     {
       overwrite: false,
-      artifactManifest: resolveCreateArtifactManifest(input),
+      artifactManifest: resolveCreateArtifactManifest(input, options.projectId),
     },
     options.metadata,
   );

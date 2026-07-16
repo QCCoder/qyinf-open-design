@@ -50,6 +50,36 @@ describe('normal artifact create helper', () => {
     );
   });
 
+  it('requires workspaceId for created artifact manifests', async () => {
+    const writeProjectFile = vi.fn(async () => ({ name: 'index.html' }));
+
+    await createProjectArtifactFile({
+      projectsRoot: '/tmp/projects',
+      projectId: 'project-1',
+      input: {
+        workspaceId: 'workspace-main',
+        name: 'index.html',
+        content: '<main>Hello</main>',
+      },
+      writeProjectFile,
+    });
+
+    expect(writeProjectFile).toHaveBeenCalledWith(
+      '/tmp/projects',
+      'project-1',
+      'index.html',
+      Buffer.from('<main>Hello</main>', 'utf8'),
+      {
+        overwrite: false,
+        artifactManifest: expect.objectContaining({
+          workspaceId: 'workspace-main',
+          sourceProjectId: 'project-1',
+        }),
+      },
+      undefined,
+    );
+  });
+
   it('passes existing target errors through to callers', async () => {
     const err = new Error('file already exists') as Error & { code?: string };
     err.code = 'EEXIST';

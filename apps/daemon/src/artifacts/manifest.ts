@@ -4,6 +4,8 @@ const MANIFEST_VERSION = 1;
 const MAX_TITLE_LENGTH = 200;
 const MAX_ENTRY_LENGTH = 260;
 const MAX_SOURCE_SKILL_ID_LENGTH = 128;
+const MAX_WORKSPACE_ID_LENGTH = 128;
+const MAX_SOURCE_PROJECT_ID_LENGTH = 128;
 const MAX_DESIGN_SYSTEM_ID_LENGTH = 128;
 const MAX_SUPPORTING_FILE_LENGTH = 260;
 const MAX_SUPPORTING_FILES = 128;
@@ -175,6 +177,26 @@ export function validateArtifactManifestInput(
     if (skillErr) return { ok: false, error: skillErr };
   }
 
+  if (manifest.workspaceId !== undefined) {
+    const workspaceErr = validateBoundedString(
+      manifest.workspaceId,
+      'artifactManifest.workspaceId',
+      MAX_WORKSPACE_ID_LENGTH,
+      { allowEmpty: false },
+    );
+    if (workspaceErr) return { ok: false, error: workspaceErr };
+  }
+
+  if (manifest.sourceProjectId !== undefined) {
+    const sourceProjectErr = validateBoundedString(
+      manifest.sourceProjectId,
+      'artifactManifest.sourceProjectId',
+      MAX_SOURCE_PROJECT_ID_LENGTH,
+      { allowEmpty: false },
+    );
+    if (sourceProjectErr) return { ok: false, error: sourceProjectErr };
+  }
+
   if (manifest.designSystemId !== undefined && manifest.designSystemId !== null) {
     const dsErr = validateBoundedString(
       manifest.designSystemId,
@@ -243,6 +265,8 @@ export function sanitizeManifest(
         ? manifest.updatedAt
         : now,
     sourceSkillId: manifest.sourceSkillId,
+    workspaceId: manifest.workspaceId,
+    sourceProjectId: manifest.sourceProjectId,
     designSystemId: manifest.designSystemId ?? undefined,
     metadata: manifest.metadata,
   };

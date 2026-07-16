@@ -6,6 +6,7 @@ import { isDeployableAppEligible, recordHandoff } from '../src/plugins/atoms/han
 
 const baseManifest = (extra: Partial<ArtifactManifest> = {}): ArtifactManifest => ({
   version:  1,
+  workspaceId: 'workspace-main',
   kind:     'html',
   title:    'Fixture',
   entry:    'index.html',
