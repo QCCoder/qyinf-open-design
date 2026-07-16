@@ -1,4 +1,4 @@
-// CXIN Loop — Requirement design-plan review view.
+// CXIN Loop — Requirement design-plan review view (native OD styling).
 //
 // Fetches `/api/workspaces/:ws/backlog/:req/design-plans`, renders the
 // CURRENT plan (latest non-superseded — see pickCurrentPlan) with its
@@ -9,9 +9,10 @@
 // Submitting calls `reviewDesignPlan`, surfaces the resulting status +
 // approval record, and refreshes the plan list. Superseded plans are
 // listed read-only below as version history.
+//
+// Styling uses global OD classes + base semantic HTML (no CSS Module).
 
-import { useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { Button, Textarea } from '@open-design/components';
 import type {
@@ -24,7 +25,6 @@ import type {
 
 import { useT } from '../../i18n';
 import { fetchDesignPlans, reviewDesignPlan } from '../../providers/loop';
-import styles from './RequirementReviewView.module.css';
 
 interface Props {
   workspaceId: string;
@@ -34,6 +34,13 @@ interface Props {
   // the review response so the gate closes without a parent refetch.
   requirementStatus: BacklogStatus;
 }
+
+const RESULT_BANNER_STYLE: CSSProperties = {
+  background: 'var(--bg-subtle)',
+  border: '1px solid var(--border)',
+  borderRadius: 'var(--radius)',
+  padding: '12px 14px',
+};
 
 // The "current" plan is the newest non-superseded one. We fall back to the
 // whole list if every plan is superseded (defensive — should not happen)
@@ -157,35 +164,41 @@ export default function RequirementReviewView({
       : null;
 
   return (
-    <section className={styles.root}>
-      <header className={styles.header}>
-        <h2 className={styles.title}>{t('loop.review.title')}</h2>
+    <div className="tab-panel">
+      <div className="automations-section-head">
+        <span className="automations-section__label">{t('loop.review.title')}</span>
         {currentPlan ? (
-          <span className={styles.versionPill}>
+          <span className="design-card-tag">
             {t('loop.review.version')} {currentPlan.version}
           </span>
         ) : null}
-      </header>
+      </div>
 
       {loading ? (
-        <div className={styles.state}>{t('loop.common.loading')}</div>
+        <div className="tab-empty">{t('loop.common.loading')}</div>
       ) : error ? (
-        <div className={styles.state}>
-          <div className={styles.stateRow}>
-            <span>{t('loop.common.error')}</span>
-            <Button variant="primary" onClick={() => void load()}>
-              {t('loop.common.retry')}
-            </Button>
-          </div>
+        <div className="tab-empty">
+          <span>{t('loop.common.error')}</span>{' '}
+          <Button variant="primary" onClick={() => void load()}>
+            {t('loop.common.retry')}
+          </Button>
         </div>
       ) : currentPlan ? (
         <PlanBody plan={currentPlan} />
       ) : (
-        <div className={styles.state}>{t('loop.common.loading')}</div>
+        <div className="tab-empty">{t('loop.common.loading')}</div>
       )}
 
       {resultMessage ? (
-        <ResultBanner message={resultMessage} approval={result?.approval ?? null} />
+        <div role="status" style={RESULT_BANNER_STYLE}>
+          <p>{resultMessage}</p>
+          {result?.approval ? (
+            <p>
+              {result.approval.decider}
+              {result.approval.opinion ? ` · ${result.approval.opinion}` : ''}
+            </p>
+          ) : null}
+        </div>
       ) : null}
 
       {/* Review gate — only while the requirement awaits a decision AND the
@@ -194,7 +207,6 @@ export default function RequirementReviewView({
           arrives (e.g. after changes_requested). */}
       {currentPlan ? (
         <form
-          className={styles.gate}
           onSubmit={(e) => {
             e.preventDefault();
           }}
@@ -207,54 +219,62 @@ export default function RequirementReviewView({
             rows={3}
             disabled={!gateOpen || submitting !== null}
           />
-          <div className={styles.gateActions}>
-            <Button
-              variant="primary"
-              onClick={() => void submit('approve')}
-              disabled={!gateOpen || submitting !== null}
-            >
-              {submitting === 'approve' ? t('loop.common.loading') : t('loop.review.approve')}
-            </Button>
-            <Button
-              variant="default"
-              onClick={() => void submit('changes_requested')}
-              disabled={!gateOpen || submitting !== null}
-            >
-              {submitting === 'changes_requested'
-                ? t('loop.common.loading')
-                : t('loop.review.changesRequested')}
-            </Button>
-            <Button
-              variant="default"
-              onClick={() => void submit('reject')}
-              disabled={!gateOpen || submitting !== null}
-            >
-              {submitting === 'reject' ? t('loop.common.loading') : t('loop.review.reject')}
-            </Button>
+          <div className="tab-panel-toolbar">
+            <div className="toolbar-right">
+              <Button
+                variant="primary"
+                onClick={() => void submit('approve')}
+                disabled={!gateOpen || submitting !== null}
+              >
+                {submitting === 'approve' ? t('loop.common.loading') : t('loop.review.approve')}
+              </Button>
+              <Button
+                variant="default"
+                onClick={() => void submit('changes_requested')}
+                disabled={!gateOpen || submitting !== null}
+              >
+                {submitting === 'changes_requested'
+                  ? t('loop.common.loading')
+                  : t('loop.review.changesRequested')}
+              </Button>
+              <Button
+                variant="default"
+                onClick={() => void submit('reject')}
+                disabled={!gateOpen || submitting !== null}
+              >
+                {submitting === 'reject' ? t('loop.common.loading') : t('loop.review.reject')}
+              </Button>
+            </div>
           </div>
         </form>
       ) : null}
 
       {history.length > 0 ? (
-        <section className={styles.history}>
-          <h3 className={styles.historyTitle}>{t('loop.review.versionHistory')}</h3>
-          <ul className={styles.historyList}>
+        <section className="automations-saved">
+          <div className="automations-section-head">
+            <span className="automations-section__label">{t('loop.review.versionHistory')}</span>
+          </div>
+          <ul className="automations-saved__list">
             {history.map((p) => (
-              <li key={p.id} className={styles.historyItem}>
-                <span className={styles.historyVersion}>
-                  {t('loop.review.version')} {p.version}
-                </span>
-                <span className={styles.historyStatus}>
-                  {p.planStatus === 'superseded'
-                    ? t('loop.review.superseded')
-                    : p.planStatus}
-                </span>
+              <li key={p.id} className="automation-row">
+                <div className="automation-row__main">
+                  <div className="automation-row__content">
+                    <p className="automation-row__title">
+                      {t('loop.review.version')} {p.version}
+                    </p>
+                  </div>
+                </div>
+                <div className="automation-row__meta">
+                  <span className="design-card-tag">
+                    {p.planStatus === 'superseded' ? t('loop.review.superseded') : p.planStatus}
+                  </span>
+                </div>
               </li>
             ))}
           </ul>
         </section>
       ) : null}
-    </section>
+    </div>
   );
 }
 
@@ -268,7 +288,7 @@ function PlanBody({ plan }: { plan: DesignPlan }) {
   const acceptance = parseField(plan.acceptanceJson);
 
   return (
-    <div className={styles.plan}>
+    <div>
       <Field title={t('loop.review.scope')} value={scope} variant="block" />
       <Field title={t('loop.review.dependencies')} value={dependencies} variant="list" />
       <Field title={t('loop.review.risks')} value={risks} variant="list" />
@@ -295,19 +315,15 @@ function Field({
   } else if (Array.isArray(value)) {
     body =
       variant === 'ordered' ? (
-        <ol className={styles.fieldList}>
+        <ol>
           {value.map((item, i) => (
-            <li key={i} className={styles.fieldItem}>
-              {renderScalar(item)}
-            </li>
+            <li key={i}>{renderScalar(item)}</li>
           ))}
         </ol>
       ) : (
-        <ul className={styles.fieldList}>
+        <ul>
           {value.map((item, i) => (
-            <li key={i} className={styles.fieldItem}>
-              {renderScalar(item)}
-            </li>
+            <li key={i}>{renderScalar(item)}</li>
           ))}
         </ul>
       );
@@ -316,8 +332,8 @@ function Field({
   }
 
   return (
-    <div className={styles.field}>
-      <h4 className={styles.fieldTitle}>{title}</h4>
+    <div>
+      <h4>{title}</h4>
       {body}
     </div>
   );
@@ -325,7 +341,7 @@ function Field({
 
 function BlockBody({ value }: { value: unknown }) {
   if (typeof value === 'string') {
-    return <p className={styles.fieldText}>{value}</p>;
+    return <p>{value}</p>;
   }
   let text: string;
   try {
@@ -333,27 +349,9 @@ function BlockBody({ value }: { value: unknown }) {
   } catch {
     text = String(value);
   }
-  return <pre className={styles.fieldPre}>{text}</pre>;
-}
-
-// --- Result banner --------------------------------------------------------
-
-function ResultBanner({
-  message,
-  approval,
-}: {
-  message: string;
-  approval: ApprovalRecord | null;
-}) {
   return (
-    <div className={styles.result} role="status">
-      <p className={styles.resultMessage}>{message}</p>
-      {approval ? (
-        <p className={styles.resultMeta}>
-          {approval.decider}
-          {approval.opinion ? ` · ${approval.opinion}` : ''}
-        </p>
-      ) : null}
-    </div>
+    <pre>
+      <code>{text}</code>
+    </pre>
   );
 }
