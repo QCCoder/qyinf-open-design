@@ -1,6 +1,8 @@
 import type Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 import type {
+  WorkspaceCapabilityBinding,
+  WorkspaceCapabilityType,
   WorkspaceResource,
   WorkspaceResourceSourceType,
   WorkspaceResourceStatus,
@@ -56,6 +58,20 @@ export function migrateLoop(db: SqliteDb): void {
     );
     CREATE INDEX IF NOT EXISTS idx_workspace_repositories_workspace
       ON workspace_repositories (workspace_id);
+
+    CREATE TABLE IF NOT EXISTS workspace_capability_bindings (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL,
+      capability_type TEXT NOT NULL,
+      capability_id TEXT NOT NULL,
+      version_id TEXT,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      UNIQUE(workspace_id, capability_type, capability_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_workspace_capability_bindings_workspace
+      ON workspace_capability_bindings (workspace_id, capability_type);
 
     CREATE TABLE IF NOT EXISTS skill_plugin_library_items (
       id TEXT PRIMARY KEY,
@@ -193,6 +209,99 @@ export function getWorkspace(db: SqliteDb, id: string): WorkspaceRow | null {
 
 export function workspaceExists(db: SqliteDb, id: string): boolean {
   return !!db.prepare(`SELECT 1 FROM workspaces WHERE id = ?`).get(id);
+}
+
+export function ensureMainWorkspace(db: SqliteDb): WorkspaceRow {
+  const existing = listWorkspaces(db)[0];
+  if (existing) return existing;
+  return insertWorkspace(db, {
+    name: 'Main Workspace',
+    storagePath: 'workspaces/main',
+  });
+}
+
+interface UpsertWorkspaceCapabilityBindingInput {
+  workspaceId: string;
+  capabilityType: WorkspaceCapabilityType;
+  capabilityId: string;
+  versionId?: string | null;
+}
+
+function mapCapabilityBinding(row: Record<string, unknown>): WorkspaceCapabilityBinding {
+  return {
+    id: String(row.id),
+    workspaceId: String(row.workspaceId),
+    capabilityType: row.capabilityType as WorkspaceCapabilityType,
+    capabilityId: String(row.capabilityId),
+    versionId: row.versionId == null ? null : String(row.versionId),
+    enabled: Boolean(row.enabled),
+    createdAt: Number(row.createdAt),
+    updatedAt: Number(row.updatedAt),
+  };
+}
+
+export function upsertWorkspaceCapabilityBinding(
+  db: SqliteDb,
+  input: UpsertWorkspaceCapabilityBindingInput,
+): WorkspaceCapabilityBinding {
+  const now = Date.now();
+  const id = randomUUID();
+  db.prepare(`
+    INSERT INTO workspace_capability_bindings
+      (id, workspace_id, capability_type, capability_id, version_id, enabled, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, 1, ?, ?)
+    ON CONFLICT(workspace_id, capability_type, capability_id)
+    DO UPDATE SET
+      version_id = excluded.version_id,
+      enabled = 1,
+      updated_at = excluded.updated_at
+  `).run(
+    id,
+    input.workspaceId,
+    input.capabilityType,
+    input.capabilityId,
+    input.versionId ?? null,
+    now,
+    now,
+  );
+  const row = db.prepare(`
+    SELECT
+      id,
+      workspace_id AS workspaceId,
+      capability_type AS capabilityType,
+      capability_id AS capabilityId,
+      version_id AS versionId,
+      enabled,
+      created_at AS createdAt,
+      updated_at AS updatedAt
+    FROM workspace_capability_bindings
+    WHERE workspace_id = ? AND capability_type = ? AND capability_id = ?
+  `).get(input.workspaceId, input.capabilityType, input.capabilityId) as Record<string, unknown>;
+  return mapCapabilityBinding(row);
+}
+
+export function listWorkspaceCapabilityBindings(
+  db: SqliteDb,
+  workspaceId: string,
+  capabilityType?: WorkspaceCapabilityType,
+): WorkspaceCapabilityBinding[] {
+  const sql = capabilityType
+    ? `SELECT id, workspace_id AS workspaceId, capability_type AS capabilityType,
+              capability_id AS capabilityId, version_id AS versionId, enabled,
+              created_at AS createdAt, updated_at AS updatedAt
+         FROM workspace_capability_bindings
+        WHERE workspace_id = ? AND capability_type = ?
+        ORDER BY created_at ASC`
+    : `SELECT id, workspace_id AS workspaceId, capability_type AS capabilityType,
+              capability_id AS capabilityId, version_id AS versionId, enabled,
+              created_at AS createdAt, updated_at AS updatedAt
+         FROM workspace_capability_bindings
+        WHERE workspace_id = ?
+        ORDER BY created_at ASC`;
+  const rows = capabilityType
+    ? db.prepare(sql).all(workspaceId, capabilityType)
+    : db.prepare(sql).all(workspaceId);
+  return (rows as Record<string, unknown>[]).map(mapCapabilityBinding);
 }
 
 export interface RepoRow {
