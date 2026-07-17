@@ -127,6 +127,7 @@ export function extractPlainStreamArtifacts(stdout: string): PlainStreamArtifact
 
 export async function persistPlainStreamArtifacts(options: {
   projectsRoot: string;
+  workspaceId: string;
   projectId: string;
   stdout: string;
   metadata?: unknown;
@@ -151,6 +152,7 @@ export async function persistPlainStreamArtifacts(options: {
       projectsRoot: options.projectsRoot,
       projectId: options.projectId,
       input: {
+        workspaceId: options.workspaceId,
         name,
         content: artifact.content,
         artifactManifest: manifest,

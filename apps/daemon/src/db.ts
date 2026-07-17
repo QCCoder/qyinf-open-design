@@ -13,7 +13,7 @@ import { migrateCritique } from './critique/persistence.js';
 import { migrateMediaTasks } from './media/tasks.js';
 import { migrateLibrary } from './library-store.js';
 import { migratePlugins } from './plugins/persistence.js';
-import { migrateLoop } from './loop/persistence.js';
+import { ensureMainWorkspace, migrateLoop } from './loop/persistence.js';
 
 type SqliteDb = Database.Database;
 type DbRow = Record<string, any>;
@@ -57,7 +57,7 @@ function migrate(db: SqliteDb): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS projects (
       id TEXT PRIMARY KEY,
-      workspace_id TEXT NOT NULL DEFAULT 'workspace-main',
+      workspace_id TEXT NOT NULL,
       name TEXT NOT NULL,
       skill_id TEXT,
       design_system_id TEXT,
@@ -257,7 +257,7 @@ function migrate(db: SqliteDb): void {
   // SQLite has no IF NOT EXISTS for ALTER, so we check pragma_table_info.
   const cols = db.prepare(`PRAGMA table_info(projects)`).all() as DbRow[];
   if (!cols.some((c: DbRow) => c.name === 'workspace_id')) {
-    db.exec(`ALTER TABLE projects ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'workspace-main'`);
+    db.exec(`ALTER TABLE projects ADD COLUMN workspace_id TEXT`);
   }
   if (!cols.some((c: DbRow) => c.name === 'metadata_json')) {
     db.exec(`ALTER TABLE projects ADD COLUMN metadata_json TEXT`);
@@ -382,6 +382,7 @@ function migrate(db: SqliteDb): void {
   migrateLibrary(db);
   migratePlugins(db);
   migrateLoop(db);
+  backfillLegacyProjectWorkspaceIds(db);
 }
 
 function migratePreviewCommentsSlideKey(db: SqliteDb): void {
@@ -804,6 +805,9 @@ export function getProject(db: SqliteDb, id: string) {
 }
 
 export function insertProject(db: SqliteDb, p: DbRow) {
+  if (typeof p.workspaceId !== 'string' || !p.workspaceId) {
+    throw new Error('workspaceId required');
+  }
   db.prepare(
     `INSERT INTO projects
        (id, workspace_id, name, skill_id, design_system_id, pending_prompt,
@@ -811,7 +815,7 @@ export function insertProject(db: SqliteDb, p: DbRow) {
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     p.id,
-    p.workspaceId ?? defaultWorkspaceId(db),
+    p.workspaceId,
     p.name,
     p.skillId ?? null,
     p.designSystemId ?? null,
@@ -859,6 +863,15 @@ export function deleteProject(db: SqliteDb, id: string) {
   db.prepare(`DELETE FROM projects WHERE id = ?`).run(id);
 }
 
+function backfillLegacyProjectWorkspaceIds(db: SqliteDb): void {
+  const workspaceId = ensureMainWorkspace(db).id;
+  db.prepare(
+    `UPDATE projects
+        SET workspace_id = ?
+      WHERE workspace_id IS NULL OR workspace_id = ''`,
+  ).run(workspaceId);
+}
+
 function normalizeProject(row: DbRow) {
   let metadata;
   if (row.metadataJson) {
@@ -881,13 +894,6 @@ function normalizeProject(row: DbRow) {
     createdAt: Number(row.createdAt),
     updatedAt: Number(row.updatedAt),
   };
-}
-
-function defaultWorkspaceId(db: SqliteDb): string {
-  const workspace = db
-    .prepare(`SELECT id FROM workspaces ORDER BY created_at ASC LIMIT 1`)
-    .get() as { id?: string } | undefined;
-  return typeof workspace?.id === 'string' && workspace.id ? workspace.id : 'workspace-main';
 }
 
 function normalizeProjectRunStatus(status: unknown) {

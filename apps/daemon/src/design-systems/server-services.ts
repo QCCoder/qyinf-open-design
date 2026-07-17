@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type Database from 'better-sqlite3';
+import { ensureMainWorkspace } from '../loop/persistence.js';
 
 type JsonRecord = Record<string, unknown>;
 type SkillEntry = { id: string } & JsonRecord;
@@ -32,6 +33,7 @@ type ProjectRecord = {
 
 type ProjectInsert = {
   id: string;
+  workspaceId: string;
   name?: string | null;
   skillId?: string | null;
   designSystemId?: string | null;
@@ -262,6 +264,7 @@ export function createDesignSystemServerServices({
         })
       : projects.insertProject(dbHandle, {
           id: projectId,
+          workspaceId: ensureMainWorkspace(dbHandle).id,
           name: projectName,
           skillId: null,
           designSystemId: id,

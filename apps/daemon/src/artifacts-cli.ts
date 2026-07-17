@@ -20,6 +20,11 @@ interface ParsedOptions {
   help: boolean;
 }
 
+interface ProjectPayload {
+  project?: { workspaceId?: string };
+  workspaceId?: string;
+}
+
 const USAGE = `Usage:
   od artifacts create --name <path> --input <file> [--project <id-or-name>] [--manifest artifact.json] [--encoding utf8|base64] [--daemon-url <url>]
 
@@ -119,6 +124,7 @@ export async function runArtifactsCli(args: string[]): Promise<ArtifactCliResult
       options.daemonUrl === undefined ? {} : { flagUrl: options.daemonUrl },
     );
     const { id, resolved, active } = await resolveProjectArg(daemonUrl, options.project);
+    const workspaceId = resolved?.workspaceId ?? await resolveProjectWorkspaceId(daemonUrl, id);
     const fileBuffer = await readFile(options.inputPath);
     const content = options.encoding === 'base64' ? fileBuffer.toString('base64') : fileBuffer.toString('utf8');
     const artifactManifest = options.manifestPath === undefined
@@ -128,6 +134,7 @@ export async function runArtifactsCli(args: string[]): Promise<ArtifactCliResult
       baseUrl: daemonUrl,
       projectId: id,
       input: {
+        workspaceId,
         name: options.name,
         content,
         encoding: options.encoding,
@@ -149,4 +156,18 @@ export async function runArtifactsCli(args: string[]): Promise<ArtifactCliResult
       : undefined;
     return fail(message, details, status);
   }
+}
+
+async function resolveProjectWorkspaceId(baseUrl: string, projectId: string): Promise<string> {
+  const resp = await fetch(`${baseUrl}/api/projects/${encodeURIComponent(projectId)}`);
+  if (!resp.ok) {
+    const body = await resp.text().catch(() => '');
+    throw new Error(`daemon ${resp.status} while resolving project workspaceId: ${body || resp.statusText}`);
+  }
+  const data = (await resp.json()) as ProjectPayload;
+  const workspaceId = data.project?.workspaceId ?? data.workspaceId;
+  if (typeof workspaceId !== 'string' || !workspaceId) {
+    throw new Error(`project ${projectId} does not declare a workspaceId`);
+  }
+  return workspaceId;
 }

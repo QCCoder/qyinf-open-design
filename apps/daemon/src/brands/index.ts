@@ -47,6 +47,7 @@ import {
   updateProject,
 } from '../db.js';
 import { listFiles, readProjectFile, resolveProjectDir, writeProjectFile } from '../projects.js';
+import { ensureMainWorkspace } from '../loop/persistence.js';
 import { brandFromDesignMd, sourceUrlForDesignMd } from './design-md-input.js';
 import { brandGuideMd, brandToDesignMd } from './design-md.js';
 import { reflowBrandToMemory } from './memory.js';
@@ -360,6 +361,7 @@ export async function startBrandExtraction(
 
     insertProject(db, {
       id: projectId,
+      workspaceId: ensureMainWorkspace(db).id,
       name,
       skillId: null,
       designSystemId: draftDesignSystemId,

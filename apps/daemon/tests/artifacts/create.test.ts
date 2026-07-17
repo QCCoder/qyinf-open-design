@@ -9,9 +9,11 @@ import { listFiles, writeProjectFile } from '../../src/projects.js';
 describe('normal artifact create helper', () => {
   it('builds the non-overwrite HTTP request body used by MCP and CLI', () => {
     expect(buildCreateArtifactRequestBody({
+      workspaceId: 'workspace-main',
       name: 'index.html',
       content: '<!doctype html>',
     })).toEqual({
+      workspaceId: 'workspace-main',
       name: 'index.html',
       content: '<!doctype html>',
       encoding: 'utf8',
@@ -27,6 +29,7 @@ describe('normal artifact create helper', () => {
       projectsRoot: '/tmp/projects',
       projectId: 'project-1',
       input: {
+        workspaceId: 'workspace-main',
         name: 'deck.html',
         content: '<!doctype html><h1>Deck</h1>',
       },
@@ -91,6 +94,7 @@ describe('normal artifact create helper', () => {
       projectsRoot: '/tmp/projects',
       projectId: 'project-1',
       input: {
+        workspaceId: 'workspace-main',
         name: 'index.html',
         content: '<!doctype html>',
       },
@@ -105,6 +109,7 @@ describe('normal artifact create helper', () => {
       projectsRoot: '/tmp/projects',
       projectId: 'project-1',
       input: {
+        workspaceId: 'workspace-main',
         name: 'component.jsx',
         content: 'export function Component() { return <div />; }',
       },
@@ -123,6 +128,7 @@ describe('normal artifact create helper', () => {
       projectsRoot: '/tmp/projects',
       projectId: 'project-1',
       input: {
+        workspaceId: 'workspace-main',
         name: 'component.jsx',
         content: 'export function Component() { return <div />; }',
         artifactManifest: null,
@@ -139,6 +145,7 @@ describe('normal artifact create helper', () => {
       projectsRoot: '/tmp/projects',
       projectId: 'project-1',
       input: {
+        workspaceId: 'workspace-main',
         name: 'component.jsx',
         content: 'export function Component() { return <div />; }',
         artifactManifest: {
@@ -161,6 +168,7 @@ describe('normal artifact create helper', () => {
         projectsRoot,
         projectId: 'project-1',
         input: {
+          workspaceId: 'workspace-main',
           name: 'dry-run/deck.html',
           content: '<!doctype html><h1>Deck</h1>',
           artifactManifest: {

@@ -21,9 +21,39 @@ import type { Project, Workspace } from '@open-design/contracts';
 
 import { startServer } from '../../src/server.js';
 
+function installWorkspaceProjectFetchRewrite(readBaseUrl: () => string): () => void {
+  const originalFetch = globalThis.fetch;
+  function wantsRawLegacyProjectsRoute(init?: RequestInit): boolean {
+    const headers = init?.headers;
+    if (!headers) return false;
+    if (headers instanceof Headers) return headers.get('x-od-test-raw-legacy') === '1';
+    if (Array.isArray(headers)) {
+      return headers.some(([key, value]) => (key ?? '').toLowerCase() === 'x-od-test-raw-legacy' && value === '1');
+    }
+    return (headers as Record<string, string>)['x-od-test-raw-legacy'] === '1';
+  }
+  globalThis.fetch = async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
+    const rawUrl = typeof input === 'string' || input instanceof URL ? String(input) : input.url;
+    const baseUrl = readBaseUrl();
+    if (rawUrl === `${baseUrl}/api/projects` && !wantsRawLegacyProjectsRoute(init)) {
+      const workspaceRes = await originalFetch(`${baseUrl}/api/workspaces/default`);
+      const workspaceBody = (await workspaceRes.json()) as { workspace: Workspace };
+      return originalFetch(
+        `${baseUrl}/api/workspaces/${encodeURIComponent(workspaceBody.workspace.id)}/projects`,
+        init,
+      );
+    }
+    return originalFetch(input, init);
+  };
+  return () => {
+    globalThis.fetch = originalFetch;
+  };
+}
+
 describe('GET /api/projects/:id resolvedDir', () => {
   let server: http.Server;
   let baseUrl: string;
+  let restoreFetch: (() => void) | null = null;
   const tempDirs: string[] = [];
 
   beforeAll(async () => {
@@ -33,6 +63,7 @@ describe('GET /api/projects/:id resolvedDir', () => {
     };
     baseUrl = started.url;
     server = started.server;
+    restoreFetch = installWorkspaceProjectFetchRewrite(() => baseUrl);
   });
 
   afterEach(() => {
@@ -42,6 +73,7 @@ describe('GET /api/projects/:id resolvedDir', () => {
   });
 
   afterAll(() => {
+    restoreFetch?.();
     return new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
@@ -66,17 +98,22 @@ describe('GET /api/projects/:id resolvedDir', () => {
 
     const missing = await fetch(`${baseUrl}/api/projects`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-od-test-raw-legacy': '1' },
       body: JSON.stringify({ name: 'No Workspace' }),
     });
     expect(missing.status).toBe(404);
+
+    const missingList = await fetch(`${baseUrl}/api/projects`, {
+      headers: { 'x-od-test-raw-legacy': '1' },
+    });
+    expect(missingList.status).toBe(404);
 
     const created = await fetch(`${baseUrl}/api/workspaces/${workspace.id}/projects`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ name: 'Workspace Project' }),
     });
-    expect(created.status).toBe(201);
+    expect(created.status).toBe(200);
     const body = (await created.json()) as { project: Project };
     expect(body.project.workspaceId).toBe(workspace.id);
 
@@ -1141,6 +1178,7 @@ describe('GET /api/projects/:id resolvedDir', () => {
 describe('project locations routes', () => {
   let server: http.Server;
   let baseUrl: string;
+  let restoreFetch: (() => void) | null = null;
   const tempDirs: string[] = [];
 
   beforeAll(async () => {
@@ -1150,6 +1188,7 @@ describe('project locations routes', () => {
     };
     baseUrl = started.url;
     server = started.server;
+    restoreFetch = installWorkspaceProjectFetchRewrite(() => baseUrl);
   });
 
   afterEach(() => {
@@ -1159,6 +1198,7 @@ describe('project locations routes', () => {
   });
 
   afterAll(() => {
+    restoreFetch?.();
     return new Promise<void>((resolve) => server.close(() => resolve()));
   });
 

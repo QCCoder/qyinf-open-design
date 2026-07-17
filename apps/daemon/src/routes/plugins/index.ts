@@ -28,6 +28,19 @@ interface SqliteDbLike {
   };
 }
 
+function ensureMainWorkspaceId(db: SqliteDbLike): string {
+  const now = Date.now();
+  const existing = db.prepare(`SELECT id FROM workspaces ORDER BY created_at ASC LIMIT 1`).get() as { id?: string } | undefined;
+  if (typeof existing?.id === 'string' && existing.id) return existing.id;
+  db.prepare(`INSERT INTO workspaces (id, name, storage_path, created_at) VALUES (?, ?, ?, ?)`).run(
+    'workspace-main',
+    'Main Workspace',
+    'workspaces/main',
+    now,
+  );
+  return 'workspace-main';
+}
+
 interface InstalledPluginLike {
   id?: string;
   title?: string;
@@ -216,6 +229,7 @@ export function registerPluginRoutes(app: Express, deps: RegisterPluginRoutesDep
       metadata.entryFile = duplicate.relPath;
       const project = projectStore.insertProject(db, {
         id: projectId,
+        workspaceId: ensureMainWorkspaceId(db),
         name: projectName,
         skillId: null,
         designSystemId: null,

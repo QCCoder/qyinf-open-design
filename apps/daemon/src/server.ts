@@ -3266,7 +3266,7 @@ export async function startServer({
         const actionPlugin = getInstalledPlugin(db, actionPluginId);
         if (!actionPlugin) return res.status(409).json({ ok: false, code: 'share-action-plugin-missing', message: `The bundled action plugin "${actionPluginId}" is not installed. Restart the daemon so bundled plugins are registered.` });
         const now = Date.now(); const id = randomId(); const cid = randomId(); const sourceSlug = githubRepoNameFromPluginName(sourcePlugin.id); const stagedPath = `plugin-source/${sourceSlug}`; const prompt = renderPluginSharePrompt({ action, sourcePlugin, stagedPath }); const metadata = { kind: 'prototype' }; const projectRoot = await ensureProject(PROJECTS_DIR, id, metadata); await copyPluginFolderForProjectContext(sourcePlugin.fsPath, path.join(projectRoot, 'plugin-source', sourceSlug));
-        insertProject(db, { id, name: `${PLUGIN_SHARE_ACTION_LABELS[action]}: ${sourcePlugin.title || sourcePlugin.id}`, skillId: null, designSystemId: null, pendingPrompt: prompt, metadata, createdAt: now, updatedAt: now });
+        insertProject(db, { id, workspaceId: ensureMainWorkspace(db).id, name: `${PLUGIN_SHARE_ACTION_LABELS[action]}: ${sourcePlugin.title || sourcePlugin.id}`, skillId: null, designSystemId: null, pendingPrompt: prompt, metadata, createdAt: now, updatedAt: now });
         insertConversation(db, { id: cid, projectId: id, title: null, createdAt: now, updatedAt: now });
         const registry = await loadPluginRegistryView(); const connectorProbe = buildConnectorProbe(connectorService); const resolved = resolvePluginSnapshot({ db, body: { pluginId: actionPluginId, pluginInputs: { source_plugin_id: sourcePlugin.id, source_plugin_title: sourcePlugin.title || sourcePlugin.id, source_plugin_version: sourcePlugin.version, source_plugin_path: sourcePlugin.fsPath, plugin_context_path: stagedPath }, locale: typeof body.locale === 'string' ? body.locale : undefined }, projectId: id, conversationId: cid, registry, connectorProbe });
         if (resolved && !resolved.ok) return res.status(resolved.status).json(resolved.body);
@@ -7493,6 +7493,7 @@ export async function startServer({
             const project = getProject(db, run.projectId);
             const persistedPlainArtifacts = await persistPlainStreamArtifacts({
               projectsRoot: PROJECTS_DIR,
+              workspaceId: project?.workspaceId ?? run.workspaceId,
               projectId: run.projectId,
               stdout: plainStdout,
               metadata: project?.metadata,
@@ -7682,6 +7683,7 @@ export async function startServer({
 
     insertProject(db, {
       id: projectId,
+      workspaceId: ensureMainWorkspace(db).id,
       name: projectName,
       skillId: 'live-artifact',
       designSystemId: orbitDesignSystemId,
@@ -7879,6 +7881,7 @@ export async function startServer({
       projectName = `${routine.name} · ${stamp}`;
       insertProject(db, {
         id: projectId,
+        workspaceId: ensureMainWorkspace(db).id,
         name: projectName,
         skillId: routineSkillId,
         designSystemId: appConfig.designSystemId ?? null,

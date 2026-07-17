@@ -34,11 +34,12 @@ interface SkillsPayload { skills?: CatalogItem[] }
 interface PluginsPayload { plugins?: CatalogItem[] }
 interface DesignSystemsPayload { designSystems?: CatalogItem[] }
 interface ResourcePayload { skill?: { body?: string; content?: string }; designSystem?: { body?: string; content?: string }; body?: string; content?: string }
-interface ProjectSummary { id: string; name: string; metadata?: JsonObject }
+interface ProjectSummary { id: string; name: string; workspaceId?: string; metadata?: JsonObject }
 interface ProjectsPayload { projects?: ProjectSummary[] }
 interface ProjectPayload { project?: ProjectSummary; id?: string; name?: string; metadata?: JsonObject; resolvedDir?: string }
 interface ActiveContext { active?: boolean; projectId?: string; projectName?: string | null; fileName?: string | null; ageMs?: number | null }
-type ResolvedProject = { id: string; name: string; source: 'uuid' | 'id' | 'exact' | 'slug' | 'substring' };
+interface WorkspacePayload { workspace?: { id?: string } }
+type ResolvedProject = { id: string; name: string; workspaceId?: string; source: 'uuid' | 'id' | 'exact' | 'slug' | 'substring' };
 interface ProjectListCache { baseUrl: string; t: number; list: ProjectSummary[] }
 interface McpArgs extends JsonObject { project?: unknown; entry?: unknown; include?: unknown; maxBytes?: unknown; path?: unknown; offset?: unknown; limit?: unknown; since?: unknown; query?: unknown; pattern?: unknown; max?: unknown; name?: unknown; content?: unknown; encoding?: unknown; artifactManifest?: unknown; confirm?: unknown; prompt?: unknown; plugin?: unknown; inputs?: unknown; agent?: unknown; model?: unknown; runId?: unknown; id?: unknown; designSystem?: unknown; skill?: unknown; includeUnavailable?: unknown }
 interface ProjectFileBundleEntry { name: string; mime: string; size: number | null; content: string | null; binary: boolean }
@@ -1336,6 +1337,7 @@ async function buildRunPreviewUrl(baseUrl: string, projectId: string): Promise<s
 
 async function createArtifact(baseUrl: string, args: McpArgs) {
   const { id, resolved, active } = await resolveProjectArg(baseUrl, args.project);
+  const workspaceId = resolved?.workspaceId ?? await resolveProjectWorkspaceId(baseUrl, id);
   requireString(args.name, 'name');
   requireString(args.content, 'content');
   if (
@@ -1354,6 +1356,7 @@ async function createArtifact(baseUrl: string, args: McpArgs) {
     baseUrl,
     projectId: id,
     input: {
+      workspaceId,
       name: args.name,
       content: args.content,
       encoding: args.encoding === 'base64' ? 'base64' : 'utf8',
@@ -1378,7 +1381,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 // Short-lived cache for the project list. A typical agent session
 // makes several name-based lookups in quick succession; without this
-// each one re-fetches /api/projects. The TTL is short so a project
+// each one re-fetches the workspace project list. The TTL is short so a project
 // renamed in the Open Design UI shows up within a few seconds.
 const PROJECT_LIST_TTL_MS = 5000;
 let projectListCache: ProjectListCache | null = null;
@@ -1392,7 +1395,12 @@ async function fetchProjectList(baseUrl: string): Promise<ProjectSummary[]> {
   ) {
     return projectListCache.list;
   }
-  const data = await getJson<ProjectsPayload>(`${baseUrl}/api/projects`);
+  const workspace = await getJson<WorkspacePayload>(`${baseUrl}/api/workspaces/default`);
+  const workspaceId = workspace.workspace?.id;
+  if (!workspaceId) throw new Error('default workspace not available');
+  const data = await getJson<ProjectsPayload>(
+    `${baseUrl}/api/workspaces/${encodeURIComponent(workspaceId)}/projects`,
+  );
   const list = Array.isArray(data?.projects) ? data.projects : [];
   projectListCache = { baseUrl, t: now, list };
   return list;
@@ -1428,7 +1436,7 @@ async function resolveProjectId(baseUrl: string, arg: unknown): Promise<Resolved
   if (typeof arg !== 'string' || !arg) {
     throw new Error('project is required (string).');
   }
-  if (UUID_RE.test(arg)) return { id: arg, name: arg, source: 'uuid' as const };
+  if (UUID_RE.test(arg)) return { id: arg, name: arg, workspaceId: await resolveProjectWorkspaceId(baseUrl, arg), source: 'uuid' as const };
 
   const list = await fetchProjectList(baseUrl);
   if (list.length === 0) {
@@ -1444,18 +1452,18 @@ async function resolveProjectId(baseUrl: string, arg: unknown): Promise<Resolved
   const target = norm(arg);
 
   const idMatch = list.find((p) => p.id === arg);
-  if (idMatch) return { id: idMatch.id, name: idMatch.name, source: 'id' as const };
+  if (idMatch) return resolvedProject(idMatch, 'id');
 
   const exact = list.filter((p) => String(p.name || '').toLowerCase() === lower);
-  if (exact.length === 1) { const p = exact[0]!; return { id: p.id, name: p.name, source: 'exact' as const }; }
+  if (exact.length === 1) return resolvedProject(exact[0]!, 'exact');
 
   const slugged = list.filter((p) => norm(p.name) === target);
-  if (slugged.length === 1) { const p = slugged[0]!; return { id: p.id, name: p.name, source: 'slug' as const }; }
+  if (slugged.length === 1) return resolvedProject(slugged[0]!, 'slug');
 
   const subs = list.filter((p) =>
     String(p.name || '').toLowerCase().includes(lower),
   );
-  if (subs.length === 1) { const p = subs[0]!; return { id: p.id, name: p.name, source: 'substring' as const }; }
+  if (subs.length === 1) return resolvedProject(subs[0]!, 'substring');
   if (subs.length > 1) {
     const opts = subs.map((p) => `${p.name} (${p.id})`).join(', ');
     throw new Error(
@@ -1463,6 +1471,27 @@ async function resolveProjectId(baseUrl: string, arg: unknown): Promise<Resolved
     );
   }
   throw new Error(`no project matches "${arg}"`);
+}
+
+function resolvedProject(
+  project: ProjectSummary,
+  source: ResolvedProject['source'],
+): ResolvedProject {
+  return {
+    id: project.id,
+    name: project.name,
+    source,
+    ...(project.workspaceId ? { workspaceId: project.workspaceId } : {}),
+  };
+}
+
+async function resolveProjectWorkspaceId(baseUrl: string, projectId: string): Promise<string> {
+  const data = await getJson<ProjectPayload>(`${baseUrl}/api/projects/${encodeURIComponent(projectId)}`);
+  const project = (data.project ?? data) as ProjectSummary;
+  if (typeof project.workspaceId !== 'string' || !project.workspaceId) {
+    throw new Error(`project ${projectId} does not declare a workspaceId`);
+  }
+  return project.workspaceId;
 }
 
 async function getJson<T>(url: string): Promise<T> {

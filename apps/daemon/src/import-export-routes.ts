@@ -20,6 +20,7 @@ import {
 import { authorizeReasoningEgress, sendReasoningEgressDenial } from './reasoning-egress.js';
 import { sandboxImportedProjectRootUnavailableReason } from './sandbox-mode.js';
 import { parseOrchestratorWorkspace } from './workspace-contract.js';
+import { ensureMainWorkspace } from './loop/persistence.js';
 
 export interface RegisterImportRoutesDeps extends RouteDeps<'db' | 'http' | 'uploads' | 'node' | 'ids' | 'paths' | 'imports' | 'auth' | 'projectStore' | 'conversations' | 'projectFiles' | 'validation'> {}
 
@@ -67,6 +68,7 @@ export function registerImportRoutes(app: Express, ctx: RegisterImportRoutesDeps
 
         const project = insertProject(db, {
           id,
+          workspaceId: ensureMainWorkspace(db).id,
           name: baseName,
           skillId: null,
           designSystemId: null,
@@ -358,6 +360,7 @@ export function registerImportRoutes(app: Express, ctx: RegisterImportRoutesDeps
       }
       const project = insertProject(db, {
         id,
+        workspaceId: ensureMainWorkspace(db).id,
         name: projectName,
         skillId: skillId ?? null,
         designSystemId: designSystemValidation.id,

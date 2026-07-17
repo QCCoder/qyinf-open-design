@@ -4,7 +4,7 @@ import { inferLegacyManifest, validateArtifactManifestInput } from './manifest.j
 type JsonObject = Record<string, unknown>;
 
 export interface CreateProjectArtifactInput {
-  workspaceId?: string;
+  workspaceId: string;
   name: string;
   content: string;
   encoding?: 'utf8' | 'base64' | string;
@@ -44,6 +44,7 @@ export class ArtifactManifestInvalidError extends Error {
 
 export function buildCreateArtifactRequestBody(input: CreateProjectArtifactInput): JsonObject {
   return {
+    workspaceId: input.workspaceId,
     name: input.name,
     content: input.content,
     encoding: input.encoding === 'base64' ? 'base64' : 'utf8',

@@ -43,6 +43,26 @@ function symlinkDir(target: string, link: string): void {
   symlinkSync(target, link, process.platform === 'win32' ? 'junction' : 'dir');
 }
 
+function installWorkspaceProjectFetchRewrite(readBaseUrl: () => string): () => void {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
+    const rawUrl = typeof input === 'string' || input instanceof URL ? String(input) : input.url;
+    const baseUrl = readBaseUrl();
+    if (rawUrl === `${baseUrl}/api/projects`) {
+      const workspaceRes = await originalFetch(`${baseUrl}/api/workspaces/default`);
+      const workspaceBody = (await workspaceRes.json()) as { workspace: Workspace };
+      return originalFetch(
+        `${baseUrl}/api/workspaces/${encodeURIComponent(workspaceBody.workspace.id)}/projects`,
+        init,
+      );
+    }
+    return originalFetch(input, init);
+  };
+  return () => {
+    globalThis.fetch = originalFetch;
+  };
+}
+
 async function withFakeAgent<T>(
   binName: string,
   script: string,
@@ -94,6 +114,7 @@ function killProcessesUsingPath(pathFragment: string): void {
 describe('/api/chat', () => {
   let server: http.Server;
   let baseUrl: string;
+  let restoreFetch: (() => void) | null = null;
   let originalMemoryConfig: Awaited<ReturnType<typeof readMemoryConfig>> | null = null;
   const originalPath = process.env.PATH;
   const originalAgentHome = process.env.OD_AGENT_HOME;
@@ -142,13 +163,24 @@ describe('/api/chat', () => {
     return ((await res.json()) as { workspace: Workspace }).workspace;
   }
 
+  async function defaultWorkspace(base = baseUrl): Promise<Workspace> {
+    const res = await fetch(`${base}/api/workspaces/default`);
+    expect(res.status).toBe(200);
+    return ((await res.json()) as { workspace: Workspace }).workspace;
+  }
+
+  async function chatUrl(base = baseUrl): Promise<string> {
+    const workspace = await defaultWorkspace(base);
+    return `${base}/api/workspaces/${encodeURIComponent(workspace.id)}/chat`;
+  }
+
   async function createProject(workspaceId: string, name: string): Promise<Project> {
     const res = await fetch(`${baseUrl}/api/workspaces/${workspaceId}/projects`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ name }),
     });
-    expect(res.status).toBe(201);
+    expect(res.status).toBe(200);
     return ((await res.json()) as { project: Project }).project;
   }
 
@@ -166,6 +198,7 @@ describe('/api/chat', () => {
     };
     baseUrl = started.url;
     server = started.server;
+    restoreFetch = installWorkspaceProjectFetchRewrite(() => baseUrl);
   });
 
   afterEach(() => {
@@ -182,6 +215,7 @@ describe('/api/chat', () => {
   });
 
   afterAll(async () => {
+    restoreFetch?.();
     for (const dir of tempDirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -202,7 +236,7 @@ describe('/api/chat', () => {
     tempDirs.push(emptyAgentHome);
     process.env.OD_AGENT_HOME = emptyAgentHome;
 
-    const response = await fetch(`${baseUrl}/api/chat`, {
+    const response = await fetch(await chatUrl(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -215,6 +249,21 @@ describe('/api/chat', () => {
     expect(response.ok).toBe(true);
     expect(body).not.toContain('res is not defined');
     expect(body).toContain('AGENT_UNAVAILABLE');
+  });
+
+  it('rejects the workspace-less chat entry point', async () => {
+    const response = await fetch(`${baseUrl}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        agentId: 'claude',
+        message: 'hello',
+      }),
+    });
+    const body = await response.text();
+
+    expect(response.status).toBe(400);
+    expect(body).toContain('workspaceId required');
   });
 
   it('requires workspaceId when creating a chat run', async () => {
@@ -244,7 +293,7 @@ console.log(JSON.stringify({
 process.exit(0);
 `,
       async () => {
-        const response = await fetch(`${baseUrl}/api/chat`, {
+        const response = await fetch(await chatUrl(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -302,7 +351,7 @@ console.log(JSON.stringify({ type: 'step_finish', part: { tokens: { input: 1, ou
 process.exit(0);
 `,
       async () => {
-        const response = await fetch(`${baseUrl}/api/chat`, {
+        const response = await fetch(await chatUrl(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -371,7 +420,7 @@ process.stdin.on('end', () => {
 });
 `,
       async () => {
-        const response = await fetch(`${baseUrl}/api/chat`, {
+        const response = await fetch(await chatUrl(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -444,7 +493,7 @@ process.stdin.on('end', () => {
 });
 `,
       async () => {
-        const response = await fetch(`${baseUrl}/api/chat`, {
+        const response = await fetch(await chatUrl(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -534,7 +583,7 @@ process.stdin.on('end', () => {
 });
 `,
       async () => {
-        const response = await fetch(`${baseUrl}/api/chat`, {
+        const response = await fetch(await chatUrl(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -617,7 +666,7 @@ process.stdin.on('end', () => {
 });
 `,
       async () => {
-        const response = await fetch(`${baseUrl}/api/chat`, {
+        const response = await fetch(await chatUrl(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -666,7 +715,7 @@ process.stdin.on('end', () => {
 });
 `,
         async () => {
-          const response = await fetch(`${baseUrl}/api/chat`, {
+          const response = await fetch(await chatUrl(), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -740,7 +789,7 @@ process.stdin.on('end', () => {
 });
 `,
       async () => {
-        const response = await fetch(`${baseUrl}/api/chat`, {
+        const response = await fetch(await chatUrl(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -793,7 +842,7 @@ process.stdin.on('end', () => {
     const conversationId = conversationsBody.conversations[0]?.id;
     expect(conversationId).toBeTruthy();
 
-    const response = await fetch(`${baseUrl}/api/chat`, {
+    const response = await fetch(await chatUrl(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -819,7 +868,7 @@ process.stderr.write('json-rpc id 4: opencode event stream: read opencode SSE: b
 process.exit(1);
 `,
       async () => {
-        const response = await fetch(`${baseUrl}/api/chat`, {
+        const response = await fetch(await chatUrl(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -883,7 +932,7 @@ child.on('exit', (code, signal) => {
 });
 `,
         async () => {
-          const response = await fetch(`${baseUrl}/api/chat`, {
+          const response = await fetch(await chatUrl(), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -961,7 +1010,7 @@ child.on('exit', (code, signal) => {
 });
 `,
         async () => {
-          const response = await fetch(`${baseUrl}/api/chat`, {
+          const response = await fetch(await chatUrl(), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -1416,7 +1465,7 @@ process.stdin.on('end', () => {
 });
 `,
       async () => {
-        const response = await fetch(`${baseUrl}/api/chat`, {
+        const response = await fetch(await chatUrl(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1455,7 +1504,7 @@ process.stdin.on('end', () => {
 });
 `,
       async () => {
-        const response = await fetch(`${baseUrl}/api/chat`, {
+        const response = await fetch(await chatUrl(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1516,7 +1565,7 @@ process.stdin.on('end', () => {
       'opencode',
       fakeAgentScript,
       async () => {
-        const response = await fetch(`${baseUrl}/api/chat`, {
+        const response = await fetch(await chatUrl(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1590,7 +1639,7 @@ process.stdin.on('end', () => {
       'opencode',
       fakeAgentScript,
       async () => {
-        const response = await fetch(`${baseUrl}/api/chat`, {
+        const response = await fetch(await chatUrl(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1629,7 +1678,7 @@ process.stdin.on('end', () => {
 });
 `,
       async () => {
-        const response = await fetch(`${baseUrl}/api/chat`, {
+        const response = await fetch(await chatUrl(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1672,7 +1721,7 @@ process.stdin.on('end', () => {
 });
 `,
       async () => {
-        const response = await fetch(`${baseUrl}/api/chat`, {
+        const response = await fetch(await chatUrl(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1700,7 +1749,7 @@ process.stdin.on('end', () => {
   it('honors mediaExecution on legacy chat requests', async () => {
     const conversationId = `conv-${randomUUID()}`;
 
-    const response = await fetch(`${baseUrl}/api/chat`, {
+    const response = await fetch(await chatUrl(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1734,7 +1783,7 @@ process.stdin.on('end', () => {
 
   it('rejects invalid mediaExecution on legacy chat requests', async () => {
     const conversationId = `conv-${randomUUID()}`;
-    const response = await fetch(`${baseUrl}/api/chat`, {
+    const response = await fetch(await chatUrl(), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1806,7 +1855,7 @@ process.stdin.on('end', () => {
 });
 `,
         async () => {
-          const response = await fetch(`${baseUrl}/api/chat`, {
+          const response = await fetch(await chatUrl(), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -2047,7 +2096,7 @@ process.stdin.on('end', () => {
 });
 `,
       async () => {
-        const response = await fetch(`${baseUrl}/api/chat`, {
+        const response = await fetch(await chatUrl(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -3039,7 +3088,7 @@ process.stdin.on('end', () => {
 });
 `,
       async () => {
-        const response = await fetch(`${baseUrl}/api/chat`, {
+        const response = await fetch(await chatUrl(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -3116,7 +3165,7 @@ process.stdin.on('end', () => {
 });
 `,
       async () => {
-        const response = await fetch(`${baseUrl}/api/chat`, {
+        const response = await fetch(await chatUrl(), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -3189,11 +3238,17 @@ setInterval(() => {}, 1000);
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ agentId: 'opencode', message: 'late run' }),
           });
-          const chatResponse = await fetch(`${started.url}/api/chat`, {
+          const workspaceResponse = await fetch(`${started.url}/api/workspaces/default`);
+          expect(workspaceResponse.status).toBe(200);
+          const workspaceBody = await workspaceResponse.json() as { workspace: Workspace };
+          const chatResponse = await fetch(
+            `${started.url}/api/workspaces/${encodeURIComponent(workspaceBody.workspace.id)}/chat`,
+            {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ agentId: 'opencode', message: 'late chat' }),
-          });
+            },
+          );
 
           expect(runResponse.status).toBe(503);
           expect(chatResponse.status).toBe(503);

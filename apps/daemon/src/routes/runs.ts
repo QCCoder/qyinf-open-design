@@ -39,7 +39,7 @@ import {
   updateProject,
   upsertMessage,
 } from '../db.js';
-import { ensureMainWorkspace, workspaceExists } from '../loop/persistence.js';
+import { workspaceExists } from '../loop/persistence.js';
 import { readVelaLoginStatus } from '../integrations/vela.js';
 import {
   deriveLangfuseDeliveryState,
@@ -1472,8 +1472,7 @@ export function registerRunRoutes(app: Express, ctx: RegisterRunRoutesDeps) {
     return handleWorkspaceChat(req, res, workspaceId);
   });
 
-  app.post('/api/chat', (req: ApiRequest, res: ApiResponse) => {
-    const workspace = ensureMainWorkspace(db);
-    return handleWorkspaceChat(req, res, workspace.id);
+  app.post('/api/chat', (_req: ApiRequest, res: ApiResponse) => {
+    return sendApiError(res, 400, 'BAD_REQUEST', 'workspaceId required');
   });
 }

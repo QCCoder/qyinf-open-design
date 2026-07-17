@@ -271,7 +271,7 @@ export interface RunAndPersistHandoffResult extends RunHandoffAtomResult {
 
 const DEFAULT_MANIFEST_SEED: ArtifactManifest = {
   version:  1,
-  workspaceId: 'workspace-main',
+  workspaceId: 'standalone-handoff',
   kind:     'react-component',
   title:    'Pipeline output',
   entry:    '',

@@ -46,6 +46,7 @@ import {
 } from '../library.js';
 import { reconcileLibrary, type ReconcileLibraryResult } from '../library-sync.js';
 import { ensureProjectSubdir } from '../projects.js';
+import { ensureMainWorkspace } from '../loop/persistence.js';
 import {
   confirmPairing,
   libraryConnectionStatus,
@@ -572,6 +573,7 @@ export function registerLibraryRoutes(app: Express, ctx: RegisterLibraryRoutesDe
       const metadata = { kind: 'prototype', odLibraryAssetId: asset.id };
       insertProject(db, {
         id: projectId,
+        workspaceId: ensureMainWorkspace(db).id,
         name: baseName || 'Captured page',
         skillId: null,
         designSystemId: null,

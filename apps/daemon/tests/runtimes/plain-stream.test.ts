@@ -24,6 +24,7 @@ describe('plain stream artifact extraction', () => {
 
       const written = await persistPlainStreamArtifacts({
         projectsRoot,
+        workspaceId: 'workspace-main',
         projectId: 'project-1',
         stdout,
         writeProjectFile: writeProjectFile as any,
@@ -64,6 +65,7 @@ describe('plain stream artifact extraction', () => {
     try {
       const written = await persistPlainStreamArtifacts({
         projectsRoot,
+        workspaceId: 'workspace-main',
         projectId: 'project-1',
         stdout: 'plain answer with no file output',
         writeProjectFile: writeProjectFile as any,
@@ -84,6 +86,7 @@ describe('plain stream artifact extraction', () => {
 
       const written = await persistPlainStreamArtifacts({
         projectsRoot,
+        workspaceId: 'workspace-main',
         projectId: 'project-1',
         stdout: [
           '<artifact identifier="landing" title="Landing">',
