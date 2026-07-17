@@ -1,5 +1,10 @@
 import type Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
+import type {
+  WorkspaceResource,
+  WorkspaceResourceSourceType,
+  WorkspaceResourceStatus,
+} from '@open-design/contracts';
 
 type SqliteDb = Database.Database;
 
@@ -217,6 +222,20 @@ export function migrateLoop(db: SqliteDb): void {
       created_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_execution_events_task ON execution_events (execution_task_id, created_at ASC);
+
+    CREATE TABLE IF NOT EXISTS workspace_resources (
+      id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL,
+      purpose TEXT NOT NULL,            -- design_brand | other (code/knowledge live in workspace_repositories)
+      source_type TEXT NOT NULL,        -- git | local
+      source_ref TEXT NOT NULL,
+      display_name TEXT,
+      status TEXT NOT NULL DEFAULT 'ok',
+      error TEXT,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_workspace_resources_workspace
+      ON workspace_resources (workspace_id);
   `);
 
   // Execution-config columns on workspace_repositories: fresh DBs get them from
@@ -369,6 +388,174 @@ export function updateRepoExecConfig(
 
 export function deleteRepo(db: SqliteDb, id: string): void {
   db.prepare(`DELETE FROM workspace_repositories WHERE id = ?`).run(id);
+}
+
+// ---------- light workspace resources (design_brand | other) ----------
+//
+// `code` and `knowledge` resources are persisted as Repository Bindings
+// (workspace_repositories) and projected into the unified view below. Only
+// `design_brand` and `other` — which capture intent + source without invoking
+// the legacy OD design-system importer — are stored here as light records.
+
+export interface WorkspaceResourceRow {
+  id: string;
+  workspaceId: string;
+  purpose: 'design_brand' | 'other';
+  sourceType: WorkspaceResourceSourceType;
+  sourceRef: string;
+  displayName: string | null;
+  status: WorkspaceResourceStatus;
+  error: string | null;
+  createdAt: number;
+}
+
+const RESOURCE_COLS = `
+  id, workspace_id AS workspaceId, purpose, source_type AS sourceType,
+  source_ref AS sourceRef, display_name AS displayName, status, error,
+  created_at AS createdAt
+`;
+
+export function insertWorkspaceResource(
+  db: SqliteDb,
+  input: {
+    id: string;
+    workspaceId: string;
+    purpose: 'design_brand' | 'other';
+    sourceType: WorkspaceResourceSourceType;
+    sourceRef: string;
+    displayName: string | null;
+  },
+): WorkspaceResourceRow {
+  const createdAt = Date.now();
+  db.prepare(
+    `INSERT INTO workspace_resources
+      (id, workspace_id, purpose, source_type, source_ref, display_name, status, error, created_at)
+     VALUES (@id, @workspace_id, @purpose, @source_type, @source_ref, @display_name, 'ok', NULL, @created_at)`,
+  ).run({
+    id: input.id,
+    workspace_id: input.workspaceId,
+    purpose: input.purpose,
+    source_type: input.sourceType,
+    source_ref: input.sourceRef,
+    display_name: input.displayName,
+    created_at: createdAt,
+  });
+  return getWorkspaceResource(db, input.workspaceId, input.id)!;
+}
+
+export function getWorkspaceResource(db: SqliteDb, workspaceId: string, id: string): WorkspaceResourceRow | null {
+  return (
+    (db
+      .prepare(`SELECT ${RESOURCE_COLS} FROM workspace_resources WHERE workspace_id = ? AND id = ?`)
+      .get(workspaceId, id) as WorkspaceResourceRow | undefined) ?? null
+  );
+}
+
+export function listWorkspaceResources(db: SqliteDb, workspaceId: string): WorkspaceResourceRow[] {
+  return db
+    .prepare(`SELECT ${RESOURCE_COLS} FROM workspace_resources WHERE workspace_id = ? ORDER BY created_at ASC, id ASC`)
+    .all(workspaceId) as WorkspaceResourceRow[];
+}
+
+export function deleteWorkspaceResource(db: SqliteDb, workspaceId: string, id: string): WorkspaceResourceRow | null {
+  const existing = getWorkspaceResource(db, workspaceId, id);
+  if (!existing) return null;
+  db.prepare(`DELETE FROM workspace_resources WHERE workspace_id = ? AND id = ?`).run(workspaceId, id);
+  return existing;
+}
+
+/** Project a Repository Binding row into the unified Workspace Resource shape. */
+export function repoToWorkspaceResource(repo: RepoRow): WorkspaceResource {
+  return {
+    id: `repo:${repo.id}`,
+    workspaceId: repo.workspaceId,
+    purpose: repo.kind,
+    sourceType: repo.sourceType,
+    sourceRef: repo.sourceRef,
+    displayName: null,
+    repositoryId: repo.id,
+    localRoot: repo.localRoot,
+    status: repo.syncStatus,
+    error: repo.syncError,
+    createdAt: repo.createdAt,
+  };
+}
+
+/** Project a light resource row into the unified Workspace Resource shape. */
+export function lightResourceRowToWorkspaceResource(row: WorkspaceResourceRow): WorkspaceResource {
+  return {
+    id: row.id,
+    workspaceId: row.workspaceId,
+    purpose: row.purpose,
+    sourceType: row.sourceType,
+    sourceRef: row.sourceRef,
+    displayName: row.displayName,
+    repositoryId: null,
+    localRoot: null,
+    status: row.status,
+    error: row.error,
+    createdAt: row.createdAt,
+  };
+}
+
+/**
+ * Unified Workspace Resource view for a workspace: repo-backed code/knowledge
+ * bindings plus light design_brand/other records, ordered oldest-first. The
+ * Overview and resource list endpoints consume this so they never branch on
+ * the underlying storage.
+ */
+export function listUnifiedWorkspaceResources(db: SqliteDb, workspaceId: string): WorkspaceResource[] {
+  const repoResources = listRepos(db, workspaceId).map(repoToWorkspaceResource);
+  const lightResources = listWorkspaceResources(db, workspaceId).map(lightResourceRowToWorkspaceResource);
+  return [...repoResources, ...lightResources].sort(
+    (a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id),
+  );
+}
+
+// ---------- overview aggregate helpers ----------
+
+export function countRepos(db: SqliteDb, workspaceId: string): number {
+  return (
+    (db
+      .prepare(`SELECT COUNT(*) AS n FROM workspace_repositories WHERE workspace_id = ?`)
+      .get(workspaceId) as { n: number } | undefined)?.n ?? 0
+  );
+}
+
+export function countInstallations(db: SqliteDb, workspaceId: string): number {
+  return (
+    (db
+      .prepare(`SELECT COUNT(*) AS n FROM workspace_skill_installations WHERE workspace_id = ?`)
+      .get(workspaceId) as { n: number } | undefined)?.n ?? 0
+  );
+}
+
+export function summarizeBacklog(
+  db: SqliteDb,
+  workspaceId: string,
+): { total: number; byStatus: Record<string, number> } {
+  const rows = db
+    .prepare(`SELECT status, COUNT(*) AS n FROM backlog_requirements WHERE workspace_id = ? GROUP BY status`)
+    .all(workspaceId) as { status: string; n: number }[];
+  const byStatus: Record<string, number> = {};
+  let total = 0;
+  for (const row of rows) {
+    byStatus[row.status] = row.n;
+    total += row.n;
+  }
+  return { total, byStatus };
+}
+
+/**
+ * Requirements sitting at `design_ready` have a Design Plan awaiting human
+ * review (Review Gate), so they are the workspace's pending review count.
+ */
+export function countPendingReviews(db: SqliteDb, workspaceId: string): number {
+  return (
+    (db
+      .prepare(`SELECT COUNT(*) AS n FROM backlog_requirements WHERE workspace_id = ? AND status = 'design_ready'`)
+      .get(workspaceId) as { n: number } | undefined)?.n ?? 0
+  );
 }
 
 // ---------- skill plugin library / versions / installations ----------

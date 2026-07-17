@@ -70,7 +70,7 @@ import type {
 } from '@open-design/contracts/analytics';
 import { agentIdToTracking } from '@open-design/contracts/analytics';
 import { useT, useI18n } from '../i18n';
-import { navigate, useRoute } from '../router';
+import { navigate, useRoute, type EntryHomeView } from '../router';
 import { setPendingDesignSystemCreateEntry } from '../analytics/ds-create-entry';
 import type {
   AgentInfo,
@@ -92,6 +92,8 @@ import type {
 import { CenteredLoader } from './Loading';
 import { DesignsTab } from './DesignsTab';
 import { DesignSystemsTab } from './DesignSystemsTab';
+import { LoopOnboardingView } from './loop/LoopOnboardingView';
+import { WorkspaceView, type WorkspaceViewKind } from './loop/WorkspaceView';
 import { BrandsTab } from './BrandsTab';
 import { EntryNavRail, type EntryView as EntryViewKind } from './EntryNavRail';
 import { LibrarySection } from './LibrarySection';
@@ -418,6 +420,12 @@ interface Props {
   onPersistComposioKey: (composio: AppConfig['composio']) => Promise<void> | void;
   onOpenSettings: (section?: EntrySettingsSection) => void;
   onCompleteOnboarding: () => void;
+  // Loop workspace section. Present when the active route is a workspace; the
+  // workspace renders as a native section inside the entry content area so it
+  // shares the left rail + topbar instead of running standalone.
+  workspaceId?: string;
+  workspaceView?: WorkspaceViewKind;
+  runtimeConfigured?: boolean;
 }
 
 // Map an EntryNavRail view id to the analytics `element` enum on
@@ -518,6 +526,9 @@ export function EntryShell({
   onPersistComposioKey,
   onOpenSettings,
   onCompleteOnboarding,
+  workspaceId,
+  workspaceView,
+  runtimeConfigured,
 }: Props) {
   const t = useT();
   const { locale: uiLocale } = useI18n();
@@ -527,7 +538,12 @@ export function EntryShell({
   // to /design-systems lands on that section. We derive the active
   // view from the route rather than keeping it in component state.
   const route = useRoute();
-  const view: EntryViewKind = route.kind === 'home' ? route.view : 'home';
+  const view: EntryViewKind =
+    route.kind === 'workspace'
+      ? 'workspace'
+      : route.kind === 'home'
+        ? route.view
+        : 'home';
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   // Hard block from the pre-run balance gate on a home submit (empty wallet
   // or signed out); non-null renders the AmrBalanceDialog on the home page —
@@ -594,7 +610,7 @@ export function EntryShell({
   const discordAriaLabel = discordOnlineLabel
     ? t('entry.discordAriaWithOnline', { online: discordOnlineLabel })
     : t('entry.discordAria');
-  function changeView(next: EntryViewKind) {
+  function changeView(next: EntryHomeView) {
     const navElement = navElementForView(next);
     if (navElement) {
       trackHomeNavClick(analytics.track, {
@@ -882,10 +898,15 @@ export function EntryShell({
 
 
   if (view === 'onboarding') {
+    // Loop Agent first-run: create a Workspace → import resources → optional
+    // runtime → Workspace Overview. This replaces the legacy OD-first welcome
+    // (Open Design login / Cloud / AMR / newsletter / Design-System funnel).
+    // The old OnboardingView is retained below for now but is no longer the
+    // main onboarding path; it can be removed once nothing references it.
     return (
       <div className="entry-shell entry-shell--no-header entry-shell--onboarding">
-        <main className="entry-onboarding-modal" aria-label={t('settings.welcomeTitle')}>
-          <OnboardingView
+        <main className="entry-onboarding-modal" aria-label={t('loop.onboarding.title')}>
+          <LoopOnboardingView
             config={config}
             agents={agents}
             agentsLoading={agentsLoading}
@@ -899,12 +920,9 @@ export function EntryShell({
             onApiModelChange={onApiModelChange}
             onConfigPersist={onConfigPersist}
             onRefreshAgents={onRefreshAgents}
-            onFinish={finishOnboarding}
-            onThemeChange={onThemeChange}
-            onGoBuild={() => {
+            onComplete={(workspaceId) => {
               onCompleteOnboarding();
-              setPendingDesignSystemCreateEntry('onboarding');
-              navigate({ kind: 'design-system-create' });
+              navigate({ kind: 'workspace', workspaceId, view: 'overview' });
             }}
           />
         </main>
@@ -1199,6 +1217,15 @@ export function EntryShell({
                 onOpenProject={onOpenProject}
                 onDesignSystemsRefresh={onDesignSystemsRefresh}
               />
+            </div>
+            <div data-testid="entry-view-workspace" data-active={view === 'workspace' ? 'true' : 'false'} {...inactiveViewProps(view === 'workspace')}>
+              {workspaceId ? (
+                <WorkspaceView
+                  workspaceId={workspaceId}
+                  view={workspaceView ?? 'overview'}
+                  runtimeConfigured={runtimeConfigured}
+                />
+              ) : null}
             </div>
             {view === 'integrations' ? (
               <IntegrationsView

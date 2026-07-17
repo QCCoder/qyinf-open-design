@@ -4182,6 +4182,56 @@ export interface Dict {
   'loop.common.cancel': string;
   'loop.common.back': string;
 
+  // Loop onboarding (new-user Workspace setup) + Workspace Overview cards.
+  'loop.onboarding.title': string;
+  'loop.onboarding.subtitle': string;
+  'loop.onboarding.workspace.title': string;
+  'loop.onboarding.workspace.body': string;
+  'loop.onboarding.workspace.name': string;
+  'loop.onboarding.workspace.description': string;
+  'loop.onboarding.resources.title': string;
+  'loop.onboarding.resources.body': string;
+  'loop.onboarding.resources.add': string;
+  'loop.onboarding.resources.skip': string;
+  'loop.onboarding.resources.purpose': string;
+  'loop.onboarding.resources.purpose.code': string;
+  'loop.onboarding.resources.purpose.knowledge': string;
+  'loop.onboarding.resources.purpose.design_brand': string;
+  'loop.onboarding.resources.purpose.other': string;
+  'loop.onboarding.resources.sourceType': string;
+  'loop.onboarding.resources.sourceType.git': string;
+  'loop.onboarding.resources.sourceType.local': string;
+  'loop.onboarding.resources.sourceRef': string;
+  'loop.onboarding.resources.displayName': string;
+  'loop.onboarding.runtime.title': string;
+  'loop.onboarding.runtime.body': string;
+  'loop.onboarding.runtime.local': string;
+  'loop.onboarding.runtime.byok': string;
+  'loop.onboarding.runtime.later': string;
+  'loop.onboarding.done.title': string;
+  'loop.onboarding.done.body': string;
+  'loop.onboarding.done.enter': string;
+  'loop.onboarding.next': string;
+  'loop.onboarding.previous': string;
+  'loop.onboarding.finish': string;
+  'loop.onboarding.error.workspace': string;
+  'loop.onboarding.error.resource': string;
+  'loop.onboarding.checking': string;
+  'loop.onboarding.preparing': string;
+  'loop.onboarding.runtime.missing': string;
+  'loop.onboarding.runtime.saveAndEnter': string;
+  'loop.onboarding.runtime.rescan': string;
+  'loop.overview.next.import.title': string;
+  'loop.overview.next.import.body': string;
+  'loop.overview.next.runtime.title': string;
+  'loop.overview.next.runtime.body': string;
+  'loop.overview.next.backlog.title': string;
+  'loop.overview.next.backlog.body': string;
+  'loop.overview.next.native.title': string;
+  'loop.overview.next.native.body': string;
+  'loop.overview.resources.title': string;
+  'loop.overview.resources.empty': string;
+
   // Brands library + extraction
   'brand.libraryTitle': string;
   'brand.librarySubtitle': string;

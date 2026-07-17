@@ -43,6 +43,7 @@ export * from './api/social-share.js';
 export * from './api/terminals.js';
 export * from './api/version.js';
 export * from './api/workspace.js';
+export * from './api/workspace-resource.js';
 export * from './api/workspaces.js';
 export * from './examples.js';
 export * from './execution-profile.js';

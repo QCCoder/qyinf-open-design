@@ -1,9 +1,14 @@
 import type Database from 'better-sqlite3';
 import type { Express } from 'express';
 import {
+  countInstallations,
+  countPendingReviews,
+  countRepos,
   getWorkspace,
   insertWorkspace,
+  listUnifiedWorkspaceResources,
   listWorkspaces,
+  summarizeBacklog,
 } from './persistence.js';
 import { appendAuditEvent } from './audit.js';
 
@@ -58,13 +63,19 @@ export function registerWorkspaceRoutes(app: Express, deps: WorkspaceRouteDeps):
       res.status(404).json({ error: 'workspace not found' });
       return;
     }
-    // Slice 1.1: aggregates are zero until later slices populate them.
+    const resources = listUnifiedWorkspaceResources(deps.db, ws.id);
+    const resourceCounts = resources.reduce<Record<string, number>>((acc, resource) => {
+      acc[resource.purpose] = (acc[resource.purpose] ?? 0) + 1;
+      return acc;
+    }, {});
     res.json({
       workspace: ws,
-      backlog: { total: 0, byStatus: {} },
-      pendingReviews: 0,
-      installations: 0,
-      repos: 0,
+      backlog: summarizeBacklog(deps.db, ws.id),
+      pendingReviews: countPendingReviews(deps.db, ws.id),
+      installations: countInstallations(deps.db, ws.id),
+      repos: countRepos(deps.db, ws.id),
+      resources,
+      resourceCounts,
     });
   });
 }

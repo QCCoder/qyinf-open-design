@@ -28,6 +28,14 @@ timestamp: 2026-07-12
 - [x] Slice 1.6 实施计划（Loop 全前端）：`docs/superpowers/plans/2026-07-13-phase1-slice-1.6-loop-frontend.md`。范围：并行入口最小改动（App.tsx 接入缝，不动 EntryShell）+ router 2 个 route kind + EntryNavRail 一个入口 + `providers/loop.ts` + WorkspacesView/WorkspaceView/BacklogView/RequirementReviewView/SkillsView/ReposView + `loop.*` i18n（19 locale，zh-CN+en 真实，其余 en 兜底）+ Playwright 全链路 e2e。
 - [x] Slice 1.6 实现（Loop 全前端）：`cxin-main`（merge `37cb40a65`）。router `workspaces`/`workspace` kind + App.tsx 接入缝（不碰 EntryShell）+ EntryNavRail 入口 + `providers/loop.ts`（plain fetch）+ 6 视图（WorkspacesView/WorkspaceView/BacklogView/RequirementReviewView/SkillsView/ReposView，CSS Modules）+ `loop.*` i18n 19 locale（zh-CN+en 真实，17 en 兜底）。web typecheck + build 绿；guard 干净。e2e 跳过（视觉验收）。`workspace/` 持久数据根（gitignored）。
 - **🎉🎉 Phase 1 Workspace Backlog Design Loop 全部完成（后端 1.1-1.5 + 前端 1.6）。设计闭环 CLI/API 与浏览器端到端可用。下一步：Phase 2 Worktree Execution Loop，或 Phase 1 前端打磨。**
+
+### Loop onboarding（新用户引导重做）
+
+- [x] 设计：`docs/superpowers/specs/2026-07-15-loop-onboarding-design.md`。新用户主线 = 创建 Workspace → 导入项目资源 → 可选 Local CLI/BYOK → Workspace Overview；不出现旧 OD 登录/Cloud/AMR/Newsletter/Design System 强引导。
+- [x] 实施计划：`docs/superpowers/plans/2026-07-15-loop-onboarding.md`（7 task，TDD，逐 task commit）。
+- [x] 实现：`cxin-main`。Task1 统一 Workspace Resource（contracts + `workspace_resources` 表 + `resource-routes.ts` + 抽出共享 `repo-binding.ts` + Overview 聚合真实计数）；Task2 `providers/loop.ts` resource helper + `loop.onboarding.*`/`loop.overview.*` i18n 19 locale；Task3 `LoopOnboardingView`（CSS Modules，复用 `Button`）；Task4 EntryShell onboarding 分支改渲染 `LoopOnboardingView`（旧 `OnboardingView` 保留非主入口）；Task5 WorkspaceView Overview 下一步卡片 + 资源摘要（`runtimeConfigured` from App）；Task6 `od workspace-resource list|add|remove`（`--json`）。daemon 17 + web 6 测试全绿；daemon typecheck exit 0；web 我方代码 0 非 locale 类型错误；guard exit 0。
+- 已知遗留（非本次引入）：`zh-CN.ts`/`zh-TW.ts` 历史 ~225×2 重复 key 致 web/根 typecheck 报 450 个 TS1117（HEAD 即有，本次 0 新增），待单独去重。
+
 - [ ] **Slice 1.4 前置收紧**（opus review 指出）：`refreshRepo` 吞掉 `pull --ff-only` 失败（working tree 可能 stale 却报 `ok`）；文件浏览的符号链接逃逸（词法守卫，`statSync` 跟随 symlink）。在分析读取工作树前收紧（`realpath` 重校验 / `lstat`，pull 失败区别"无 upstream"与真失败）。
 
 ### P2：Worktree Execution Loop

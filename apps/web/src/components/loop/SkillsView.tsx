@@ -1,4 +1,4 @@
-// CXIN Loop — Workspace Skills view.
+// CXIN Loop — Workspace Skills view (native OD styling).
 //
 // Two sections backed by /api/skill-plugins and
 // /api/workspaces/:id/skill-installations:
@@ -15,10 +15,8 @@
 //       installation rows via `libraryItemId` so the row shows a
 //       human-readable skill name instead of a UUID.
 //
-// The library list contracts (`SkillPluginLibraryItem`, WorkspaceSkillInstallation)
-// carry only version *IDs*, not human-readable version strings, so version
-// strings are not rendered here; the install action always binds the library
-// item's `currentVersionId`.
+// Styling uses global OD classes (tab-panel / automations-saved /
+// automation-row / tab-panel-toolbar / design-card-tag / tab-empty) — no CSS Module.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
@@ -39,7 +37,6 @@ import {
   installSkill,
   updateSkillInstallation,
 } from '../../providers/loop';
-import styles from './SkillsView.module.css';
 
 interface Props {
   workspaceId: string;
@@ -173,58 +170,60 @@ export default function SkillsView({ workspaceId }: Props) {
 
   const busy = loading;
   const scanBody = busy ? null : error ? null : scanSkills.length === 0 ? (
-    <p className={styles.scanEmpty}>{t('loop.skills.none')}</p>
+    <div className="tab-empty">{t('loop.skills.none')}</div>
   ) : (
-    <ul className={styles.scanList}>
+    <ul className="automations-saved__list">
       {scanSkills.map((skill) => (
-        <li key={skill.id} className={styles.scanRow}>
-          <div className={styles.rowMain}>
-            <p className={styles.rowName}>{skill.name}</p>
-            <p className={styles.rowDesc}>{skill.description}</p>
+        <li key={skill.id} className="automation-row">
+          <div className="automation-row__main">
+            <div className="automation-row__content">
+              <p className="automation-row__title">{skill.name}</p>
+              <p>{skill.description}</p>
+            </div>
           </div>
-          <Button
-            variant="default"
-            onClick={() => void handleImport(skill.id)}
-            disabled={importingId === skill.id}
-          >
-            {importingId === skill.id
-              ? t('loop.common.loading')
-              : t('loop.skills.import')}
-          </Button>
+          <div className="automation-row__actions">
+            <Button
+              variant="default"
+              onClick={() => void handleImport(skill.id)}
+              disabled={importingId === skill.id}
+            >
+              {importingId === skill.id ? t('loop.common.loading') : t('loop.skills.import')}
+            </Button>
+          </div>
         </li>
       ))}
     </ul>
   );
 
   return (
-    <section className={styles.root}>
+    <div className="tab-panel">
       {/* --- Library + import-from-scan -------------------------------- */}
-      <section className={styles.block}>
-        <h2 className={styles.blockTitle}>{t('loop.skills.library')}</h2>
+      <section className="automations-saved">
+        <div className="automations-section-head">
+          <span className="automations-section__label">{t('loop.skills.library')}</span>
+        </div>
         {busy ? (
-          <div className={styles.state}>{t('loop.common.loading')}</div>
+          <div className="tab-empty">{t('loop.common.loading')}</div>
         ) : error ? (
-          <div className={styles.state}>
-            <div className={styles.stateRow}>
-              <span>{t('loop.common.error')}</span>
-              <Button variant="primary" onClick={() => void load()}>
-                {t('loop.common.retry')}
-              </Button>
-            </div>
+          <div className="tab-empty">
+            <span>{t('loop.common.error')}</span>{' '}
+            <Button variant="primary" onClick={() => void load()}>
+              {t('loop.common.retry')}
+            </Button>
           </div>
         ) : library.length === 0 ? (
-          <div className={styles.state}>{t('loop.skills.none')}</div>
+          <div className="tab-empty">{t('loop.skills.none')}</div>
         ) : (
-          <ul className={styles.list}>
+          <ul className="automations-saved__list">
             {library.map((item) => (
-              <li key={item.id} className={styles.row}>
-                <div className={styles.rowMain}>
-                  <p className={styles.rowName}>{item.name}</p>
-                  {item.description ? (
-                    <p className={styles.rowDesc}>{item.description}</p>
-                  ) : null}
-                  <div className={styles.rowMeta}>
-                    <span className={styles.badge}>{item.sourceKind}</span>
+              <li key={item.id} className="automation-row">
+                <div className="automation-row__main">
+                  <div className="automation-row__content">
+                    <p className="automation-row__title">{item.name}</p>
+                    {item.description ? <p>{item.description}</p> : null}
+                    <div className="automation-row__meta">
+                      <span className="design-card-tag">{item.sourceKind}</span>
+                    </div>
                   </div>
                 </div>
               </li>
@@ -234,68 +233,70 @@ export default function SkillsView({ workspaceId }: Props) {
 
         {/* Import-from-scan sub-section: OD's discoverable SKILL.md skills,
             pulled into the loop library on demand. */}
-        <div className={styles.scan}>
-          <h3 className={styles.scanTitle}>{t('loop.skills.importScan')}</h3>
+        <div>
+          <h3>{t('loop.skills.importScan')}</h3>
           {scanBody}
         </div>
       </section>
 
       {/* --- Workspace installations ---------------------------------- */}
-      <section className={styles.block}>
-        <h2 className={styles.blockTitle}>{t('loop.skills.installations')}</h2>
+      <section className="automations-saved">
+        <div className="automations-section-head">
+          <span className="automations-section__label">{t('loop.skills.installations')}</span>
+        </div>
 
         {/* Install form — pick a library item; binds its current version. */}
         {installable.length > 0 ? (
           <form
-            className={styles.installForm}
             onSubmit={(e) => {
               e.preventDefault();
               void handleInstall();
             }}
           >
-            <Select
-              aria-label={t('loop.skills.library')}
-              className={styles.installSelect}
-              value={selectedItemId}
-              onChange={(e) => setSelectedItemId(e.target.value)}
-              disabled={installing}
-            >
-              {installable.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </Select>
-            <Button
-              variant="primary"
-              type="submit"
-              disabled={installing || !selectedItemId}
-            >
-              {installing ? t('loop.skills.installing') : t('loop.skills.install')}
-            </Button>
+            <div className="tab-panel-toolbar">
+              <div className="toolbar-left">
+                <Select
+                  aria-label={t('loop.skills.library')}
+                  value={selectedItemId}
+                  onChange={(e) => setSelectedItemId(e.target.value)}
+                  disabled={installing}
+                >
+                  {installable.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="toolbar-right">
+                <Button variant="primary" type="submit" disabled={installing || !selectedItemId}>
+                  {installing ? t('loop.skills.installing') : t('loop.skills.install')}
+                </Button>
+              </div>
+            </div>
           </form>
         ) : null}
 
         {installations.length === 0 ? (
-          <div className={styles.state}>{t('loop.skills.none')}</div>
+          <div className="tab-empty">{t('loop.skills.none')}</div>
         ) : (
-          <ul className={styles.list}>
+          <ul className="automations-saved__list">
             {installations.map((inst) => {
               const name = libraryNameById.get(inst.libraryItemId) ?? inst.libraryItemId;
               const enabled = inst.enabled !== 0;
               return (
-                <li key={inst.id} className={styles.row}>
-                  <div className={styles.rowMain}>
-                    <p className={styles.rowName}>{name}</p>
-                    <div className={styles.rowMeta}>
-                      <span
-                        className={`${styles.badge} ${enabled ? styles.badgeOn : styles.badgeOff}`}
-                      >
-                        {enabled ? t('loop.skills.enabled') : t('loop.skills.disabled')}
-                      </span>
+                <li key={inst.id} className="automation-row">
+                  <div className="automation-row__main">
+                    <div className="automation-row__content">
+                      <p className="automation-row__title">{name}</p>
+                      <div className="automation-row__meta">
+                        <span className="design-card-tag">
+                          {enabled ? t('loop.skills.enabled') : t('loop.skills.disabled')}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                  <div className={styles.rowActions}>
+                  <div className="automation-row__actions">
                     <Button
                       variant="default"
                       onClick={() => void handleToggle(inst)}
@@ -312,9 +313,7 @@ export default function SkillsView({ workspaceId }: Props) {
                       onClick={() => void handleUninstall(inst)}
                       disabled={uninstallingId === inst.id}
                     >
-                      {uninstallingId === inst.id
-                        ? t('loop.common.loading')
-                        : t('loop.skills.uninstall')}
+                      {uninstallingId === inst.id ? t('loop.common.loading') : t('loop.skills.uninstall')}
                     </Button>
                   </div>
                 </li>
@@ -323,6 +322,6 @@ export default function SkillsView({ workspaceId }: Props) {
           </ul>
         )}
       </section>
-    </section>
+    </div>
   );
 }

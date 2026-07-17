@@ -1,4 +1,4 @@
-// CXIN Loop — Workspace Backlog view.
+// CXIN Loop — Workspace Backlog view (native OD styling).
 //
 // Fetches `/api/workspaces/:id/backlog`, renders a create form (content
 // textarea + trigger-mode select + create button → `createRequirement` →
@@ -11,6 +11,9 @@
 //   - `analyzing`           → auto-polled; just shows the analyzing label.
 // While any requirement is `analyzing` or `queued_for_analysis`, a 4s
 // interval refetches the list so the UI converges without a manual refresh.
+//
+// Styling uses the global OD classes (tab-panel / tab-panel-toolbar /
+// automations-saved__list / automation-row / tab-empty) — no CSS Module.
 
 import { useCallback, useEffect, useState } from 'react';
 
@@ -20,7 +23,6 @@ import type { BacklogRequirement, BacklogStatus, BacklogTriggerMode } from '@ope
 import { useT } from '../../i18n';
 import { analyzeRequirement, createRequirement, fetchBacklog } from '../../providers/loop';
 import RequirementReviewView from './RequirementReviewView';
-import styles from './BacklogView.module.css';
 
 interface Props {
   workspaceId: string;
@@ -128,20 +130,16 @@ export default function BacklogView({ workspaceId }: Props) {
   if (selectedId) {
     const selected = requirements.find((r) => r.id === selectedId) ?? null;
     return (
-      <section className={styles.root}>
-        <button
-          type="button"
-          className={styles.backLink}
-          onClick={closeReview}
-        >
+      <div className="tab-panel">
+        <Button variant="ghost" onClick={closeReview}>
           ← {t('loop.common.back')}
-        </button>
+        </Button>
         <RequirementReviewView
           workspaceId={workspaceId}
           requirementId={selectedId}
           requirementStatus={selected?.status ?? 'draft'}
         />
-      </section>
+      </div>
     );
   }
 
@@ -149,9 +147,8 @@ export default function BacklogView({ workspaceId }: Props) {
   const canCreate = content.trim().length > 0 && !creating;
 
   return (
-    <section className={styles.root}>
+    <div className="tab-panel">
       <form
-        className={styles.createForm}
         onSubmit={(e) => {
           e.preventDefault();
           void handleCreate();
@@ -166,63 +163,56 @@ export default function BacklogView({ workspaceId }: Props) {
           disabled={creating}
           autoComplete="off"
         />
-        <div className={styles.formRow}>
-          <Select
-            aria-label={t('loop.backlog.triggerMode')}
-            className={styles.trigger}
-            value={triggerMode}
-            onChange={(e) => setTriggerMode(e.target.value as BacklogTriggerMode)}
-            disabled={creating}
-          >
-            <option value="manual">{t('loop.backlog.trigger.manual')}</option>
-            <option value="auto">{t('loop.backlog.trigger.auto')}</option>
-          </Select>
-          <Button
-            variant="primary"
-            type="submit"
-            disabled={!canCreate}
-          >
-            {t('loop.backlog.createAction')}
-          </Button>
+        <div className="tab-panel-toolbar">
+          <div className="toolbar-left">
+            <Select
+              aria-label={t('loop.backlog.triggerMode')}
+              value={triggerMode}
+              onChange={(e) => setTriggerMode(e.target.value as BacklogTriggerMode)}
+              disabled={creating}
+            >
+              <option value="manual">{t('loop.backlog.trigger.manual')}</option>
+              <option value="auto">{t('loop.backlog.trigger.auto')}</option>
+            </Select>
+          </div>
+          <div className="toolbar-right">
+            <Button variant="primary" type="submit" disabled={!canCreate}>
+              {t('loop.backlog.createAction')}
+            </Button>
+          </div>
         </div>
       </form>
 
       {loading ? (
-        <div className={styles.state}>{t('loop.common.loading')}</div>
+        <div className="tab-empty">{t('loop.common.loading')}</div>
       ) : error ? (
-        <div className={styles.state}>
-          <div className={styles.stateRow}>
-            <span>{t('loop.common.error')}</span>
-            <Button variant="primary" onClick={() => void load()}>
-              {t('loop.common.retry')}
-            </Button>
-          </div>
+        <div className="tab-empty">
+          <span>{t('loop.common.error')}</span>{' '}
+          <Button variant="primary" onClick={() => void load()}>
+            {t('loop.common.retry')}
+          </Button>
         </div>
       ) : requirements.length === 0 ? (
-        <div className={styles.state}>{t('loop.backlog.empty')}</div>
+        <div className="tab-empty">{t('loop.backlog.empty')}</div>
       ) : (
-        <ul className={styles.list}>
+        <ul className="automations-saved__list">
           {requirements.map((req) => (
-            <li key={req.id} className={styles.row}>
-              <div className={styles.rowMain}>
-                <p className={styles.rowContent}>{req.content}</p>
-                <div className={styles.rowMeta}>
-                  <span
-                    className={`${styles.badge} ${
-                      req.status === 'design_ready' ? styles.badgeReady : ''
-                    }`}
-                  >
-                    {t(`loop.backlog.status.${req.status}`)}
-                  </span>
-                  {req.status === 'design_ready' ? (
-                    <span className={styles.pending}>{t('loop.backlog.pendingReview')}</span>
-                  ) : null}
-                  {req.status === 'analyzing' ? (
-                    <span className={styles.pending}>{t('loop.backlog.analyzing')}</span>
-                  ) : null}
+            <li key={req.id} className="automation-row">
+              <div className="automation-row__main">
+                <div className="automation-row__content">
+                  <p className="automation-row__title">{req.content}</p>
+                  <div className="automation-row__meta">
+                    <span className="design-card-tag">{t(`loop.backlog.status.${req.status}`)}</span>
+                    {req.status === 'design_ready' ? (
+                      <span>{t('loop.backlog.pendingReview')}</span>
+                    ) : null}
+                    {req.status === 'analyzing' ? (
+                      <span>{t('loop.backlog.analyzing')}</span>
+                    ) : null}
+                  </div>
                 </div>
               </div>
-              <div className={styles.rowActions}>
+              <div className="automation-row__actions">
                 {req.status === 'design_ready' ? (
                   <Button variant="primary" onClick={() => openReview(req.id)}>
                     {t('loop.backlog.openReview')}
@@ -244,6 +234,6 @@ export default function BacklogView({ workspaceId }: Props) {
           ))}
         </ul>
       )}
-    </section>
+    </div>
   );
 }

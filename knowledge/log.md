@@ -115,3 +115,11 @@
 - 数据目录统一：`qyinf-open-design/workspace/`（`OD_DATA_DIR`，gitignored）。
 - **🎉🎉 Phase 1 Workspace Backlog Design Loop 全部完成（后端 1.1-1.5 + 前端 1.6）。设计闭环 CLI/API 与浏览器端到端可用。**
 - 下一步：**Phase 2 Worktree Execution Loop**（从 `approved_for_execution` 的 Design Plan 创建 Execution Task + 隔离 worktree + 执行/验证/交付 diff），或 Phase 1 前端打磨。
+
+## 2026-07-15 Loop Agent 新用户引导（onboarding 重做）实现
+
+- 新 Loop onboarding 主入口落地：创建 Workspace → 导入项目资源（可选）→ 可选配置 Local CLI/BYOK → 进入 Workspace Overview。旧 Open Design 登录、Cloud/AMR、Newsletter、Design System 强引导不再作为 onboarding 主路径（旧 `OnboardingView` 保留但不再是主入口）。
+- 统一 Workspace Resource 视图：`code`/`knowledge` 复用 Repository Binding（抽出共享 `repo-binding.ts` 给 repo 路由与 resource 路由复用），`design_brand`/`other` 走轻量 `workspace_resources` 记录（只记录用途+来源，不接旧 OD 设计系统导入器）。新增 `/api/workspaces/:id/resources` list/create/delete + `od workspace-resource list|add|remove`（`--json`）。
+- Workspace Overview 配套下一步卡片（导入项目 / 配置运行环境 / 创建需求 / 使用 OD 原生能力）+ 已导入资源摘要，由统一资源视图和 runtime 状态驱动；`onboardingCompleted` 语义改为 Loop onboarding completed（不改 schema）。
+- 验证：daemon 17 测试 + web 6 测试全绿；`pnpm guard` exit 0（先清理了本地 macOS `.DS_Store` 垃圾文件）；`pnpm --filter @open-design/daemon typecheck` exit 0；web 我方代码 0 非 locale 类型错误。
+- 已知遗留（非本次引入）：`apps/web/src/i18n/locales/zh-CN.ts` 与 `zh-TW.ts` 各有 ~225 个历史重复 key（单/双引号两份，值相同），导致 `pnpm --filter @open-design/web typecheck` 与根 `pnpm typecheck` 报 450 个 TS1117；`cxin-main` HEAD 即已存在（本次 0 新增），属 Phase 1 i18n 历史问题，待单独去重，不在 onboarding 范围内。

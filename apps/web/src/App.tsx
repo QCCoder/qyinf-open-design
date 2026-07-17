@@ -33,7 +33,6 @@ import { buildPetTaskCenter } from './components/pet/taskCenter';
 import { migrateCustomPetAtlas } from './components/pet/pets';
 import { ProjectView } from './components/ProjectView';
 import { WorkspacesView } from './components/loop/WorkspacesView';
-import { WorkspaceView } from './components/loop/WorkspaceView';
 import { TooltipLayer } from './components/TooltipLayer';
 import { openWorkspaceTab, WorkspaceTabsBar } from './components/WorkspaceTabsBar';
 import {
@@ -2313,8 +2312,6 @@ function AppInner() {
     );
   } else if (route.kind === 'workspaces') {
     appMain = <WorkspacesView />;
-  } else if (route.kind === 'workspace') {
-    appMain = <WorkspaceView workspaceId={route.workspaceId} view={route.view} />;
   } else if (activeProject) {
     appMain = (
       <ProjectView
@@ -2409,6 +2406,13 @@ function AppInner() {
         onPersistComposioKey={handleConfigPersistComposioKey}
         onOpenSettings={openSettings}
         onCompleteOnboarding={handleCompleteOnboarding}
+        workspaceId={route.kind === 'workspace' ? route.workspaceId : undefined}
+        workspaceView={route.kind === 'workspace' ? route.view : undefined}
+        runtimeConfigured={
+          config.mode === 'api'
+            ? Boolean(config.apiKey.trim() && config.baseUrl.trim() && config.model.trim())
+            : Boolean(config.agentId)
+        }
       />
     );
   }

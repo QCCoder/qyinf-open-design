@@ -1,6 +1,8 @@
 // Workspace Backlog Loop Agent — workspace + audit DTOs.
 // Pure TypeScript: no Node/Express/SQLite/browser APIs.
 
+import type { WorkspaceResource } from './workspace-resource.js';
+
 export interface Workspace {
   id: string;
   name: string;
@@ -31,13 +33,17 @@ export interface GetWorkspaceResponse {
 
 // GET /api/workspaces/:workspaceId/overview — light summary. Aggregate counts
 // start at 0 in Slice 1.1 and are populated as later slices ship
-// (backlog/design-plans/installations/repos).
+// (backlog/design-plans/installations/repos). `resources` is the unified
+// Workspace Resource view (repo-backed code/knowledge plus light
+// design_brand/other records) that drives the Overview next-step cards.
 export interface WorkspaceOverviewResponse {
   workspace: Workspace;
   backlog: { total: number; byStatus: Record<string, number> };
   pendingReviews: number;
   installations: number;
   repos: number;
+  resources: WorkspaceResource[];
+  resourceCounts: Record<string, number>;
 }
 
 // ----- Audit ---------------------------------------------------------------
