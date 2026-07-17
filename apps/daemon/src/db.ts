@@ -57,6 +57,7 @@ function migrate(db: SqliteDb): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS projects (
       id TEXT PRIMARY KEY,
+      workspace_id TEXT NOT NULL DEFAULT 'workspace-main',
       name TEXT NOT NULL,
       skill_id TEXT,
       design_system_id TEXT,
@@ -255,6 +256,9 @@ function migrate(db: SqliteDb): void {
   // Forward-compatible column add for databases created before metadata_json.
   // SQLite has no IF NOT EXISTS for ALTER, so we check pragma_table_info.
   const cols = db.prepare(`PRAGMA table_info(projects)`).all() as DbRow[];
+  if (!cols.some((c: DbRow) => c.name === 'workspace_id')) {
+    db.exec(`ALTER TABLE projects ADD COLUMN workspace_id TEXT NOT NULL DEFAULT 'workspace-main'`);
+  }
   if (!cols.some((c: DbRow) => c.name === 'metadata_json')) {
     db.exec(`ALTER TABLE projects ADD COLUMN metadata_json TEXT`);
   }
@@ -590,7 +594,7 @@ function stringifyJsonObjectOrNull(value: unknown) {
 
 // ---------- projects ----------
 
-const PROJECT_COLS = `id, name, skill_id AS skillId,
+const PROJECT_COLS = `id, workspace_id AS workspaceId, name, skill_id AS skillId,
   design_system_id AS designSystemId,
   pending_prompt AS pendingPrompt,
   metadata_json AS metadataJson,
@@ -599,14 +603,16 @@ const PROJECT_COLS = `id, name, skill_id AS skillId,
   created_at AS createdAt,
   updated_at AS updatedAt`;
 
-export function listProjects(db: SqliteDb) {
+export function listProjects(db: SqliteDb, opts: { workspaceId?: string } = {}) {
+  const workspaceId = typeof opts.workspaceId === 'string' && opts.workspaceId ? opts.workspaceId : null;
   const rows = db
     .prepare(
       `SELECT ${PROJECT_COLS}
          FROM projects
+        ${workspaceId ? 'WHERE workspace_id = ?' : ''}
         ORDER BY updated_at DESC`,
     )
-    .all() as DbRow[];
+    .all(...(workspaceId ? [workspaceId] : [])) as DbRow[];
   return rows.map(normalizeProject);
 }
 
@@ -800,11 +806,12 @@ export function getProject(db: SqliteDb, id: string) {
 export function insertProject(db: SqliteDb, p: DbRow) {
   db.prepare(
     `INSERT INTO projects
-       (id, name, skill_id, design_system_id, pending_prompt,
+       (id, workspace_id, name, skill_id, design_system_id, pending_prompt,
         metadata_json, custom_instructions, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     p.id,
+    p.workspaceId ?? defaultWorkspaceId(db),
     p.name,
     p.skillId ?? null,
     p.designSystemId ?? null,
@@ -863,6 +870,7 @@ function normalizeProject(row: DbRow) {
   }
   return {
     id: row.id,
+    workspaceId: row.workspaceId,
     name: row.name,
     skillId: row.skillId,
     designSystemId: row.designSystemId,
@@ -873,6 +881,13 @@ function normalizeProject(row: DbRow) {
     createdAt: Number(row.createdAt),
     updatedAt: Number(row.updatedAt),
   };
+}
+
+function defaultWorkspaceId(db: SqliteDb): string {
+  const workspace = db
+    .prepare(`SELECT id FROM workspaces ORDER BY created_at ASC LIMIT 1`)
+    .get() as { id?: string } | undefined;
+  return typeof workspace?.id === 'string' && workspace.id ? workspace.id : 'workspace-main';
 }
 
 function normalizeProjectRunStatus(status: unknown) {

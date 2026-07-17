@@ -54,6 +54,7 @@ import {
 import { auditDesignSystemPackage } from '../../tools-connectors-cli.js';
 import { parseOrchestratorWorkspace } from '../../workspace-contract.js';
 import { registerProjectConversationRoutes } from './conversations.js';
+import { workspaceExists } from '../../loop/persistence.js';
 
 export interface RegisterProjectRoutesDeps extends RouteDeps<'db' | 'design' | 'http' | 'paths' | 'projectStore' | 'projectFiles' | 'conversations' | 'templates' | 'status' | 'events' | 'ids' | 'telemetry' | 'appConfig' | 'agents' | 'validation'> {}
 
@@ -1454,10 +1455,108 @@ export function registerProjectRoutes(app: Express, ctx: RegisterProjectRoutesDe
     return { ...status, value: mapped, updatedAt: status.updatedAt ?? brandMeta.updatedAt };
   }
 
+  app.get('/api/workspaces/:workspaceId/projects', async (req, res) => {
+    try {
+      const workspaceId = req.params.workspaceId;
+      if (!workspaceExists(db, workspaceId)) {
+        return sendApiError(res, 404, 'NOT_FOUND', 'workspace not found');
+      }
+      const locations = await configuredProjectLocations();
+      const projects = listProjects(db, { workspaceId })
+        .filter((project: any) => projectVisibleForLocations(project, locations));
+      res.json({ projects });
+    } catch (err: any) {
+      sendApiError(res, 500, 'INTERNAL_ERROR', String(err));
+    }
+  });
+
+  app.post('/api/workspaces/:workspaceId/projects', async (req, res) => {
+    try {
+      const workspaceId = req.params.workspaceId;
+      if (!workspaceExists(db, workspaceId)) {
+        return sendApiError(res, 404, 'NOT_FOUND', 'workspace not found');
+      }
+      const { id: requestedId, name, skillId, designSystemId, pendingPrompt, metadata, customInstructions } = req.body || {};
+      const id = typeof requestedId === 'string' && requestedId.trim()
+        ? requestedId.trim()
+        : randomId();
+      if (!isSafeId(id)) {
+        return sendApiError(res, 400, 'BAD_REQUEST', 'invalid project id');
+      }
+      if (getProject(db, id)) {
+        return sendApiError(res, 400, 'BAD_REQUEST', 'project id already exists');
+      }
+      if (typeof name !== 'string' || !name.trim()) {
+        return sendApiError(res, 400, 'BAD_REQUEST', 'name required');
+      }
+      if (customInstructions !== undefined
+          && typeof customInstructions !== 'string'
+          && customInstructions !== null) {
+        return sendApiError(res, 400, 'BAD_REQUEST', 'customInstructions must be a string or null');
+      }
+      if (typeof customInstructions === 'string' && customInstructions.length > 5000) {
+        return sendApiError(res, 400, 'BAD_REQUEST', 'customInstructions exceeds 5 000 character limit');
+      }
+      const designSystemValidation = await validateProjectDesignSystemId(designSystemId);
+      if (!designSystemValidation.ok) {
+        return sendApiError(res, 400, designSystemValidation.code, designSystemValidation.message);
+      }
+      const skillValidation = await validateProjectSkillId(skillId);
+      if (!skillValidation.ok) {
+        return sendApiError(res, 400, skillValidation.code, skillValidation.message);
+      }
+      const now = Date.now();
+      const project = insertProject(db, {
+        id,
+        workspaceId,
+        name: name.trim(),
+        skillId: skillValidation.id,
+        designSystemId: designSystemValidation.id,
+        pendingPrompt: pendingPrompt || null,
+        metadata: metadata && typeof metadata === 'object' ? metadata : null,
+        customInstructions: typeof customInstructions === 'string' ? customInstructions : null,
+        createdAt: now,
+        updatedAt: now,
+      });
+      const cid = randomId();
+      insertConversation(db, {
+        id: cid,
+        projectId: id,
+        title: null,
+        sessionMode: normalizeChatSessionMode(req.body?.conversationMode ?? req.body?.sessionMode),
+        createdAt: now,
+        updatedAt: now,
+      });
+      res.status(201).json({ project, conversationId: cid });
+    } catch (err: any) {
+      sendApiError(res, 400, 'BAD_REQUEST', String(err));
+    }
+  });
+
+  app.get('/api/workspaces/:workspaceId/projects/:projectId', async (req, res) => {
+    try {
+      const workspaceId = req.params.workspaceId;
+      if (!workspaceExists(db, workspaceId)) {
+        return sendApiError(res, 404, 'NOT_FOUND', 'workspace not found');
+      }
+      const project = getProject(db, req.params.projectId);
+      if (!project || project.workspaceId !== workspaceId) {
+        return sendApiError(res, 404, 'NOT_FOUND', 'project not found');
+      }
+      const resolvedDir = projectDetailResolvedDir(PROJECTS_DIR, project, resolveProjectDir);
+      res.json({ project, resolvedDir });
+    } catch (err: any) {
+      sendApiError(res, 500, 'INTERNAL_ERROR', String(err));
+    }
+  });
+
   app.post('/api/projects', async (req, res) => {
     try {
       const { id, name, projectLocationId, skillId, designSystemId, pendingPrompt, metadata, customInstructions, skipDiscoveryBrief } =
         req.body || {};
+      if (id === undefined) {
+        return sendApiError(res, 404, 'NOT_FOUND', 'workspace scope required');
+      }
       if (typeof id !== 'string' || !isSafeId(id)) {
         return sendApiError(res, 400, 'BAD_REQUEST', 'invalid project id');
       }

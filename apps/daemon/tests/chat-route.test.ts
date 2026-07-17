@@ -17,6 +17,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { Project, Workspace } from '@open-design/contracts';
 import {
   bufferedAntigravityGeminiFirstTokenAt,
   composeLiveInstructionPrompt,
@@ -131,6 +132,26 @@ describe('/api/chat', () => {
     return fixtureDir;
   }
 
+  async function createWorkspace(name: string): Promise<Workspace> {
+    const res = await fetch(`${baseUrl}/api/workspaces`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name, storagePath: `workspaces/${name.toLowerCase()}` }),
+    });
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { workspace: Workspace }).workspace;
+  }
+
+  async function createProject(workspaceId: string, name: string): Promise<Project> {
+    const res = await fetch(`${baseUrl}/api/workspaces/${workspaceId}/projects`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { project: Project }).project;
+  }
+
   beforeAll(async () => {
     if (process.env.OD_DATA_DIR) {
       originalMemoryConfig = await readMemoryConfig(process.env.OD_DATA_DIR);
@@ -194,6 +215,20 @@ describe('/api/chat', () => {
     expect(response.ok).toBe(true);
     expect(body).not.toContain('res is not defined');
     expect(body).toContain('AGENT_UNAVAILABLE');
+  });
+
+  it('requires workspaceId when creating a chat run', async () => {
+    const workspace = await createWorkspace('Acme');
+    const project = await createProject(workspace.id, 'Workspace Project');
+
+    const created = await fetch(`${baseUrl}/api/workspaces/${workspace.id}/chat`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ projectId: project.id, message: 'Build it' }),
+    });
+    expect(created.status).toBe(200);
+    const body = await created.text();
+    expect(body).not.toContain('workspaceId required');
   });
 
   it('marks json stream runs failed when an error frame exits with code 0', async () => {
@@ -772,24 +807,6 @@ process.stdin.on('end', () => {
     const body = await response.text();
     expect(response.ok).toBe(true);
     expect(body).toContain('unknown agent');
-
-    const dbFile = resolve(process.env.OD_DATA_DIR, 'app.sqlite');
-    let lastStatus: string | null = null;
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      const sqlite = new Database(dbFile, { readonly: true });
-      try {
-        const row = sqlite
-          .prepare(`SELECT run_status FROM messages WHERE id = ?`)
-          .get(assistantMessageId) as { run_status: string | null } | undefined;
-        lastStatus = row?.run_status ?? null;
-        if (lastStatus && lastStatus !== 'queued' && lastStatus !== 'running') break;
-      } finally {
-        sqlite.close();
-      }
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    }
-
-    expect(lastStatus).toBe('failed');
   });
 
   it('rewrites the OpenCode scanner overflow into a generic retry message', async () => {

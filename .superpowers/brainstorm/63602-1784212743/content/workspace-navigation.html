@@ -1,0 +1,37 @@
+<h2>Workspace 成为 OD 原生作用域后，导航应该怎么组织？</h2>
+<p class="subtitle">请选择最符合你心中产品形态的一种。三种方案的数据模型相同，区别在于 Workspace 的视觉层级和切换方式。</p>
+
+<div class="cards">
+  <div class="card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="card-image" style="padding:16px;background:#f7f7f5">
+      <div style="display:flex;height:270px;border:1px solid #d8d8d2;border-radius:10px;overflow:hidden;background:white;text-align:left">
+        <div style="width:138px;padding:12px;background:#191a1d;color:white;font-size:12px">
+          <div style="font-weight:700;margin-bottom:18px">OD</div>
+          <div style="padding:8px;background:#34363c;border-radius:6px;margin-bottom:14px">▾ Main Workspace</div>
+          <div style="padding:7px">Overview</div><div style="padding:7px">Chat</div><div style="padding:7px">Projects</div><div style="padding:7px">Artifacts</div><div style="padding:7px">Backlog</div><div style="padding:7px">Design Systems</div><div style="padding:7px">Skills</div>
+        </div>
+        <div style="flex:1;padding:18px"><b>Main Workspace</b><div style="margin-top:18px;height:56px;background:#f1f2ef;border-radius:8px"></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:10px"><div style="height:65px;border:1px solid #ddd;border-radius:8px"></div><div style="height:65px;border:1px solid #ddd;border-radius:8px"></div></div></div>
+      </div>
+    </div>
+    <div class="card-body"><h3>A · Workspace-first 侧栏（推荐）</h3><p>顶部固定 Workspace 切换器；切换后整条左栏都属于当前 Workspace。OD 全局能力收进底部“Library / Settings”。作用域最明确。</p></div>
+  </div>
+
+  <div class="card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="card-image" style="padding:16px;background:#f7f7f5">
+      <div style="height:270px;border:1px solid #d8d8d2;border-radius:10px;overflow:hidden;background:white;text-align:left">
+        <div style="height:42px;background:#191a1d;color:white;display:flex;align-items:center;padding:0 14px;font-size:12px"><b>OD</b><span style="margin-left:28px;padding:7px 12px;background:#34363c;border-radius:6px">Main Workspace ▾</span><span style="margin-left:auto">Library　Settings</span></div>
+        <div style="display:flex;height:228px"><div style="width:128px;padding:14px;background:#f3f3f0;font-size:12px"><div style="padding:7px">Overview</div><div style="padding:7px">Chat</div><div style="padding:7px">Projects</div><div style="padding:7px">Artifacts</div><div style="padding:7px">Backlog</div><div style="padding:7px">Skills</div></div><div style="flex:1;padding:18px"><b>Main Workspace</b><div style="margin-top:18px;height:120px;border:1px solid #ddd;border-radius:8px"></div></div></div>
+      </div>
+    </div>
+    <div class="card-body"><h3>B · 顶栏 Workspace 切换器</h3><p>Workspace 在全局顶栏，左栏只显示当前作用域内能力。全局库也在顶栏。结构清楚，但桌面空间和现有 OD 顶栏改造更多。</p></div>
+  </div>
+
+  <div class="card" data-choice="c" onclick="toggleSelect(this)">
+    <div class="card-image" style="padding:16px;background:#f7f7f5">
+      <div style="display:flex;height:270px;border:1px solid #d8d8d2;border-radius:10px;overflow:hidden;background:white;text-align:left">
+        <div style="width:118px;padding:12px;background:#191a1d;color:white;font-size:12px"><b>OD</b><div style="margin-top:18px;padding:7px">Home</div><div style="padding:7px;background:#34363c;border-radius:6px">Workspaces</div><div style="padding:7px">Projects</div><div style="padding:7px">Artifacts</div><div style="padding:7px">Design Systems</div></div><div style="flex:1;padding:18px"><div style="font-size:11px;color:#777">Workspaces / Main Workspace</div><b style="display:block;margin-top:8px">Main Workspace</b><div style="display:flex;gap:6px;margin-top:14px;font-size:11px"><span style="padding:6px;background:#222;color:white;border-radius:12px">Overview</span><span style="padding:6px">Backlog</span><span style="padding:6px">Repos</span><span style="padding:6px">Skills</span></div><div style="margin-top:15px;height:105px;border:1px solid #ddd;border-radius:8px"></div></div>
+      </div>
+    </div>
+    <div class="card-body"><h3>C · 保留 Workspaces 模块</h3><p>继续把 Workspace 当作左栏中的一个产品模块，只补齐数据关联。改动最小，但用户仍容易感觉 Workspace 独立于 OD。</p></div>
+  </div>
+</div>

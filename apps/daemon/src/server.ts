@@ -592,6 +592,7 @@ import { createTerminalService } from './terminals.js';
 import { registerSocialShareRoutes } from './routes/social-share.js';
 import { registerOpenDesignPublicMetadataRoutes } from './routes/open-design-public-metadata.js';
 import { registerMemoryRoutes } from './routes/memory.js';
+import { ensureMainWorkspace } from './loop/persistence.js';
 import { registerLoopRoutes } from './loop/registry.js';
 import { registerTelemetryRoutes } from './routes/telemetry.js';
 import {
@@ -2170,6 +2171,7 @@ export async function startServer({
     next();
   });
   const db = openDatabase(PROJECT_ROOT, { dataDir: RUNTIME_DATA_DIR });
+  ensureMainWorkspace(db);
   // Restore paired browser-extension origins into the in-memory allowlist the
   // /api origin middleware above consults, so a paired clipper survives daemon
   // restarts without re-pairing.

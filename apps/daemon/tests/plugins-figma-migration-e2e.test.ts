@@ -113,6 +113,7 @@ describe('figma-migration pipeline — full atom chain', () => {
     //    'implementation-plan'.
     const seed: ArtifactManifest = {
       version:  1,
+      workspaceId: 'workspace-main',
       kind:     'html',
       title:    'Hero from Figma',
       entry:    'index.html',
@@ -148,7 +149,7 @@ describe('figma-migration pipeline — full atom chain', () => {
     await runTokenMap({ cwd, designSystem });
     await runDiffReview({ cwd, decision: { decision: 'reject', reviewer: 'user' } });
     const seed: ArtifactManifest = {
-      version: 1, kind: 'html', title: 'X', entry: 'x.html',
+      version: 1, workspaceId: 'workspace-main', kind: 'html', title: 'X', entry: 'x.html',
       renderer: 'html', exports: [],
     };
     const handoff = await runAndPersistHandoff({ cwd, manifestSeed: seed });

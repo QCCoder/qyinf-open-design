@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { Workspace } from '@open-design/contracts';
+import type { InstallWorkspaceCapabilityResponse, Workspace } from '@open-design/contracts';
 
 import { closeDatabase, openDatabase } from '../src/db.js';
 import { registerWorkspaceRoutes } from '../src/loop/workspace-routes.js';
@@ -94,6 +94,45 @@ describe('workspace routes', () => {
       pendingReviews: 0,
       installations: 0,
       repos: 0,
+    });
+  });
+
+  it('returns a default Main Workspace', async () => {
+    const res = await fetch(`http://127.0.0.1:${port}/api/workspaces/default`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { workspace: Workspace };
+    expect(body.workspace.name).toBe('Main Workspace');
+  });
+
+  it('installs a global capability into a workspace', async () => {
+    const created = ((await (
+      await fetch(`http://127.0.0.1:${port}/api/workspaces`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'Acme', storagePath: 'workspaces/acme' }),
+      })
+    ).json()) as { workspace: Workspace }).workspace;
+
+    const install = await fetch(
+      `http://127.0.0.1:${port}/api/workspaces/${created.id}/capabilities/install`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          capabilityType: 'plugin',
+          capabilityId: 'plugin:launch-video',
+          versionId: '1.0.0',
+        }),
+      },
+    );
+    expect(install.status).toBe(201);
+    const body = (await install.json()) as InstallWorkspaceCapabilityResponse;
+    expect(body.binding).toMatchObject({
+      workspaceId: created.id,
+      capabilityType: 'plugin',
+      capabilityId: 'plugin:launch-video',
+      versionId: '1.0.0',
+      enabled: true,
     });
   });
 });

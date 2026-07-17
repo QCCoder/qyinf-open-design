@@ -17,6 +17,7 @@ import { mkdir, readdir, readFile, realpath, stat, symlink, writeFile } from 'no
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { Project, Workspace } from '@open-design/contracts';
 
 import { startServer } from '../../src/server.js';
 
@@ -49,6 +50,41 @@ describe('GET /api/projects/:id resolvedDir', () => {
     tempDirs.push(d);
     return d;
   }
+
+  async function createWorkspace(name: string): Promise<Workspace> {
+    const res = await fetch(`${baseUrl}/api/workspaces`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name, storagePath: `workspaces/${name.toLowerCase()}` }),
+    });
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { workspace: Workspace }).workspace;
+  }
+
+  it('requires workspace scope for project creation and listing', async () => {
+    const workspace = await createWorkspace('Acme');
+
+    const missing = await fetch(`${baseUrl}/api/projects`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'No Workspace' }),
+    });
+    expect(missing.status).toBe(404);
+
+    const created = await fetch(`${baseUrl}/api/workspaces/${workspace.id}/projects`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Workspace Project' }),
+    });
+    expect(created.status).toBe(201);
+    const body = (await created.json()) as { project: Project };
+    expect(body.project.workspaceId).toBe(workspace.id);
+
+    const list = await fetch(`${baseUrl}/api/workspaces/${workspace.id}/projects`);
+    expect(list.status).toBe(200);
+    const listBody = (await list.json()) as { projects: Project[] };
+    expect(listBody.projects.map((project) => project.id)).toEqual([body.project.id]);
+  });
 
   it('returns resolvedDir === metadata.baseDir for an imported-folder project', async () => {
     const folder = makeFolder();

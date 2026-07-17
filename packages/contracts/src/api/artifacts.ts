@@ -93,6 +93,7 @@ export interface ArtifactDeployTarget {
 
 export interface ArtifactManifest {
   version: 1;
+  workspaceId: string;
   kind: ArtifactKind;
   title: string;
   entry: string;

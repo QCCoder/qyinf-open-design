@@ -19,6 +19,7 @@ afterEach(async () => {
 
 const baseManifest = (over: Partial<ArtifactManifest> = {}): ArtifactManifest => ({
   version:  1,
+  workspaceId: 'workspace-main',
   kind:     'react-component',
   title:    'Patch artifact',
   entry:    'index.tsx',
