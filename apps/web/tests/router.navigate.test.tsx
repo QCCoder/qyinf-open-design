@@ -93,14 +93,14 @@ describe('goBack', () => {
     await flushMicrotasks();
     navigate({ kind: 'project', projectId: 'abc', conversationId: null, fileName: null });
     await flushMicrotasks();
-    expect(window.location.pathname).toBe('/projects/abc');
+    expect(window.location.pathname).toBe('/workspaces/workspace-main/projects/abc');
 
     // Back must defer to the browser history stack (which lands on /projects),
     // not navigate somewhere fixed like the home view.
     const backSpy = vi.spyOn(window.history, 'back');
     goBack({ kind: 'home', view: 'home' });
     expect(backSpy).toHaveBeenCalledTimes(1);
-    expect(window.location.pathname).toBe('/projects/abc');
+    expect(window.location.pathname).toBe('/workspaces/workspace-main/projects/abc');
     backSpy.mockRestore();
   });
 

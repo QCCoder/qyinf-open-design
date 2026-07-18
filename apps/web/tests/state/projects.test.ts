@@ -75,9 +75,49 @@ describe('listProjects', () => {
   });
 
   it('can reject transport failures for refresh paths that must preserve current state', async () => {
-    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => new Response(null, { status: 503 })));
+    const fetchMock = vi.fn<typeof fetch>(async (url) => {
+      if (String(url) === '/api/workspaces/default') {
+        return new Response(
+          JSON.stringify({ workspace: { id: 'workspace-main', name: 'Main Workspace', storagePath: 'workspaces/main', createdAt: 1 } }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(null, { status: 503 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
 
     await expect(listProjects({ throwOnError: true })).rejects.toThrow('projects 503');
+  });
+
+  it('lists projects through the active workspace endpoint', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (url) => {
+      if (String(url) === '/api/workspaces/default') {
+        return new Response(
+          JSON.stringify({ workspace: { id: 'workspace-main', name: 'Main Workspace', storagePath: 'workspaces/main', createdAt: 1 } }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          projects: [{
+            id: 'project-1',
+            workspaceId: 'workspace-main',
+            name: 'Workspace Project',
+            skillId: null,
+            designSystemId: null,
+            createdAt: 1,
+            updatedAt: 1,
+          }],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const projects = await listProjects();
+
+    expect(projects[0]?.workspaceId).toBe('workspace-main');
+    expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/workspaces/workspace-main/projects');
   });
 });
 
@@ -87,14 +127,22 @@ describe('createProject', () => {
   });
 
   it('preserves daemon validation messages from non-2xx create responses', async () => {
-    const fetchMock = vi.fn<typeof fetch>(async () => new Response(
-      JSON.stringify({
-        error: {
-          message: 'draft design systems cannot be used by projects',
-        },
-      }),
-      { status: 400, headers: { 'content-type': 'application/json' } },
-    ));
+    const fetchMock = vi.fn<typeof fetch>(async (url) => {
+      if (String(url) === '/api/workspaces/default') {
+        return new Response(
+          JSON.stringify({ workspace: { id: 'workspace-main', name: 'Main Workspace', storagePath: 'workspaces/main', createdAt: 1 } }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          error: {
+            message: 'draft design systems cannot be used by projects',
+          },
+        }),
+        { status: 400, headers: { 'content-type': 'application/json' } },
+      );
+    });
     vi.stubGlobal('fetch', fetchMock);
 
     await expect(createProject({
@@ -104,12 +152,41 @@ describe('createProject', () => {
     })).rejects.toThrow('draft design systems cannot be used by projects');
 
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/projects',
+      '/api/workspaces/workspace-main/projects',
       expect.objectContaining({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
       }),
     );
+  });
+
+  it('creates projects through an explicit workspace endpoint', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response(
+      JSON.stringify({
+        project: {
+          id: 'project-1',
+          workspaceId: 'workspace-main',
+          name: 'Workspace Project',
+          skillId: null,
+          designSystemId: null,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        conversationId: 'conversation-1',
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    ));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await createProject({
+      workspaceId: 'workspace-main',
+      name: 'Workspace Project',
+      skillId: null,
+      designSystemId: null,
+    });
+
+    expect(result.project.workspaceId).toBe('workspace-main');
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/workspaces/workspace-main/projects');
   });
 });
 

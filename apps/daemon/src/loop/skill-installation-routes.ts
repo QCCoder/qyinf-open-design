@@ -1,10 +1,16 @@
 import type Database from 'better-sqlite3';
 import type { Express } from 'express';
+import type {
+  InstallWorkspaceCapabilityResponse,
+  ListWorkspaceCapabilityBindingsResponse,
+} from '@open-design/contracts';
 import { randomUUID } from 'node:crypto';
 
 import { requireWorkspace } from './runtime.js';
 import { appendAuditEvent } from './audit.js';
 import {
+  listWorkspaceCapabilityBindings,
+  upsertWorkspaceCapabilityBinding,
   getLibraryItem, getVersion, getInstallation, getInstallationForWorkspace,
   insertInstallation, listInstallations, updateInstallation, deleteInstallation,
 } from './persistence.js';
@@ -20,6 +26,34 @@ function jsonOrNull(v: unknown): string | null {
 }
 
 export function registerSkillInstallationRoutes(app: Express, deps: SkillInstallationRouteDeps): void {
+  app.get('/api/workspaces/:workspaceId/skills', (req, res) => {
+    const ws = requireWorkspace(deps.db, req.params.workspaceId, res);
+    if (!ws) return;
+    const body: ListWorkspaceCapabilityBindingsResponse = {
+      bindings: listWorkspaceCapabilityBindings(deps.db, ws.id, 'skill'),
+    };
+    res.json(body);
+  });
+
+  app.post('/api/workspaces/:workspaceId/skills/install', (req, res) => {
+    const ws = requireWorkspace(deps.db, req.params.workspaceId, res);
+    if (!ws) return;
+    const capabilityId = typeof req.body?.capabilityId === 'string' ? req.body.capabilityId.trim() : '';
+    if (!capabilityId) {
+      res.status(400).json({ error: 'capabilityId required' });
+      return;
+    }
+    const response: InstallWorkspaceCapabilityResponse = {
+      binding: upsertWorkspaceCapabilityBinding(deps.db, {
+        workspaceId: ws.id,
+        capabilityType: 'skill',
+        capabilityId,
+        versionId: req.body?.versionId ?? null,
+      }),
+    };
+    res.status(201).json(response);
+  });
+
   app.get('/api/workspaces/:workspaceId/skill-installations', (req, res) => {
     if (!requireWorkspace(deps.db, req.params.workspaceId, res)) return;
     res.json({ installations: listInstallations(deps.db, req.params.workspaceId) });

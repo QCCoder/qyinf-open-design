@@ -49,14 +49,50 @@ export type Route =
       conversationId?: string | null;
       fileName: string | null;
     }
+  | {
+      kind: 'workspace-project';
+      workspaceId: string;
+      projectId: string;
+      conversationId?: string | null;
+      fileName: string | null;
+    }
   | { kind: 'marketplace' }
   | { kind: 'marketplace-detail'; pluginId: string }
   | { kind: 'workspaces' }
   | {
       kind: 'workspace';
       workspaceId: string;
-      view: 'overview' | 'backlog' | 'skills' | 'repos';
+      view:
+        | 'overview'
+        | 'chat'
+        | 'projects'
+        | 'artifacts'
+        | 'design-systems'
+        | 'skills'
+        | 'plugins'
+        | 'backlog'
+        | 'repos'
+        | 'automations';
     };
+
+type WorkspaceRouteView = Extract<Route, { kind: 'workspace' }>['view'];
+
+function parseWorkspaceView(value: string | undefined): WorkspaceRouteView {
+  if (
+    value === 'chat' ||
+    value === 'projects' ||
+    value === 'artifacts' ||
+    value === 'design-systems' ||
+    value === 'skills' ||
+    value === 'plugins' ||
+    value === 'backlog' ||
+    value === 'repos' ||
+    value === 'automations'
+  ) {
+    return value;
+  }
+  return 'overview';
+}
 
 export function parseRoute(pathname: string): Route {
   const parts = pathname.replace(/\/+$/, '').split('/').filter(Boolean);
@@ -65,33 +101,7 @@ export function parseRoute(pathname: string): Route {
     return { kind: 'home', view: 'onboarding' };
   }
   if (parts[0] === 'projects') {
-    if (parts[1]) {
-      const projectId = decodeURIComponent(parts[1]);
-      // /projects/:id/conversations/:cid[/files/...]
-      if (parts[2] === 'conversations' && parts[3]) {
-        const conversationId = decodeURIComponent(parts[3]);
-        if (parts[4] === 'files' && parts[5]) {
-          return {
-            kind: 'project',
-            projectId,
-            conversationId,
-            fileName: decodeURIComponent(parts.slice(5).join('/')),
-          };
-        }
-        return { kind: 'project', projectId, conversationId, fileName: null };
-      }
-      // /projects/:id/files/...
-      if (parts[2] === 'files' && parts[3]) {
-        return {
-          kind: 'project',
-          projectId,
-          conversationId: null,
-          fileName: decodeURIComponent(parts.slice(3).join('/')),
-        };
-      }
-      return { kind: 'project', projectId, conversationId: null, fileName: null };
-    }
-    return { kind: 'home', view: 'projects' };
+    return { kind: 'home', view: 'home' };
   }
   if (parts[0] === 'design-systems') {
     if (parts[1] === 'create') {
@@ -138,15 +148,37 @@ export function parseRoute(pathname: string): Route {
   //   /workspaces/<id>/<view>→ backlog | skills | repos (default overview)
   if (parts[0] === 'workspaces') {
     if (!parts[1]) return { kind: 'workspaces' };
-    const rawView = parts[2];
-    const view: 'overview' | 'backlog' | 'skills' | 'repos' =
-      rawView === 'backlog' || rawView === 'skills' || rawView === 'repos'
-        ? rawView
-        : 'overview';
+    const workspaceId = decodeURIComponent(parts[1]);
+    if (parts[2] === 'projects' && parts[3]) {
+      const projectId = decodeURIComponent(parts[3]);
+      if (parts[4] === 'conversations' && parts[5]) {
+        const conversationId = decodeURIComponent(parts[5]);
+        if (parts[6] === 'files' && parts[7]) {
+          return {
+            kind: 'workspace-project',
+            workspaceId,
+            projectId,
+            conversationId,
+            fileName: decodeURIComponent(parts.slice(7).join('/')),
+          };
+        }
+        return { kind: 'workspace-project', workspaceId, projectId, conversationId, fileName: null };
+      }
+      if (parts[4] === 'files' && parts[5]) {
+        return {
+          kind: 'workspace-project',
+          workspaceId,
+          projectId,
+          conversationId: null,
+          fileName: decodeURIComponent(parts.slice(5).join('/')),
+        };
+      }
+      return { kind: 'workspace-project', workspaceId, projectId, conversationId: null, fileName: null };
+    }
     return {
       kind: 'workspace',
-      workspaceId: decodeURIComponent(parts[1]),
-      view,
+      workspaceId,
+      view: parseWorkspaceView(parts[2]),
     };
   }
   return { kind: 'home', view: 'home' };
@@ -170,23 +202,41 @@ export function buildPath(route: Route): string {
   if (route.kind === 'marketplace-detail') return `/marketplace/${encodeURIComponent(route.pluginId)}`;
   if (route.kind === 'workspaces') return '/workspaces';
   if (route.kind === 'workspace') {
-    return `/workspaces/${encodeURIComponent(route.workspaceId)}/${route.view}`;
+    return route.view === 'overview'
+      ? `/workspaces/${encodeURIComponent(route.workspaceId)}`
+      : `/workspaces/${encodeURIComponent(route.workspaceId)}/${route.view}`;
+  }
+  if (route.kind === 'workspace-project') {
+    const wid = encodeURIComponent(route.workspaceId);
+    const pid = encodeURIComponent(route.projectId);
+    const file = route.fileName
+      ? route.fileName.split('/').map((s) => encodeURIComponent(s)).join('/')
+      : null;
+    if (route.conversationId) {
+      const cid = encodeURIComponent(route.conversationId);
+      return file
+        ? `/workspaces/${wid}/projects/${pid}/conversations/${cid}/files/${file}`
+        : `/workspaces/${wid}/projects/${pid}/conversations/${cid}`;
+    }
+    return file ? `/workspaces/${wid}/projects/${pid}/files/${file}` : `/workspaces/${wid}/projects/${pid}`;
   }
   if (route.kind === 'design-system-create') return '/design-systems/create';
   if (route.kind === 'design-system-detail') {
     return `/design-systems/${encodeURIComponent(route.designSystemId)}`;
   }
+  const workspaceId = 'workspace-main';
   const id = encodeURIComponent(route.projectId);
+  const workspacePrefix = `/workspaces/${encodeURIComponent(workspaceId)}/projects/${id}`;
   const file = route.fileName
     ? route.fileName.split('/').map((s) => encodeURIComponent(s)).join('/')
     : null;
   if (route.conversationId) {
     const cid = encodeURIComponent(route.conversationId);
     return file
-      ? `/projects/${id}/conversations/${cid}/files/${file}`
-      : `/projects/${id}/conversations/${cid}`;
+      ? `${workspacePrefix}/conversations/${cid}/files/${file}`
+      : `${workspacePrefix}/conversations/${cid}`;
   }
-  return file ? `/projects/${id}/files/${file}` : `/projects/${id}`;
+  return file ? `${workspacePrefix}/files/${file}` : workspacePrefix;
 }
 
 // Centralized navigation. Components call this instead of mutating

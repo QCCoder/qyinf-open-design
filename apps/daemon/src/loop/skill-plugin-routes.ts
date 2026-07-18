@@ -1,12 +1,19 @@
 import type Database from 'better-sqlite3';
 import type { Express } from 'express';
+import type {
+  InstallWorkspaceCapabilityResponse,
+  ListWorkspaceCapabilityBindingsResponse,
+} from '@open-design/contracts';
 import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
 import { findSkillById, listSkills } from '../skills.js';
 import { appendAuditEvent } from './audit.js';
+import { requireWorkspace } from './runtime.js';
 import {
+  listWorkspaceCapabilityBindings,
+  upsertWorkspaceCapabilityBinding,
   insertLibraryItem, getLibraryItem, getLibraryItemBySourceRef, listLibraryItems, updateLibraryItem, deleteLibraryItem, countInstallationsOfItem,
   insertVersion, listVersions, getVersion, latestVersionString,
 } from './persistence.js';
@@ -46,6 +53,34 @@ function digestOf(s: string): string {
 }
 
 export function registerSkillPluginRoutes(app: Express, deps: SkillPluginRouteDeps): void {
+  app.get('/api/workspaces/:workspaceId/plugins', (req, res) => {
+    const ws = requireWorkspace(deps.db, req.params.workspaceId, res);
+    if (!ws) return;
+    const body: ListWorkspaceCapabilityBindingsResponse = {
+      bindings: listWorkspaceCapabilityBindings(deps.db, ws.id, 'plugin'),
+    };
+    res.json(body);
+  });
+
+  app.post('/api/workspaces/:workspaceId/plugins/install', (req, res) => {
+    const ws = requireWorkspace(deps.db, req.params.workspaceId, res);
+    if (!ws) return;
+    const capabilityId = typeof req.body?.capabilityId === 'string' ? req.body.capabilityId.trim() : '';
+    if (!capabilityId) {
+      res.status(400).json({ error: 'capabilityId required' });
+      return;
+    }
+    const response: InstallWorkspaceCapabilityResponse = {
+      binding: upsertWorkspaceCapabilityBinding(deps.db, {
+        workspaceId: ws.id,
+        capabilityType: 'plugin',
+        capabilityId,
+        versionId: req.body?.versionId ?? null,
+      }),
+    };
+    res.status(201).json(response);
+  });
+
   app.get('/api/skill-plugins', (_req, res) => {
     res.json({ items: listLibraryItems(deps.db) });
   });

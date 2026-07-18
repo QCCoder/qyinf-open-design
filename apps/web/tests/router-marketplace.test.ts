@@ -39,8 +39,9 @@ describe('router /marketplace', () => {
 
   it('does not break the home / project routes', () => {
     expect(parseRoute('/')).toEqual({ kind: 'home', view: 'home' });
-    expect(parseRoute('/projects/abc')).toEqual({
-      kind: 'project',
+    expect(parseRoute('/workspaces/workspace-main/projects/abc')).toEqual({
+      kind: 'workspace-project',
+      workspaceId: 'workspace-main',
       projectId: 'abc',
       conversationId: null,
       fileName: null,
@@ -49,9 +50,10 @@ describe('router /marketplace', () => {
 });
 
 describe('router entry sub-views', () => {
-  it('parses /projects (no id) as the projects entry view', () => {
-    expect(parseRoute('/projects')).toEqual({ kind: 'home', view: 'projects' });
-    expect(parseRoute('/projects/')).toEqual({ kind: 'home', view: 'projects' });
+  it('does not expose workspace-less /projects routes', () => {
+    expect(parseRoute('/projects')).toEqual({ kind: 'home', view: 'home' });
+    expect(parseRoute('/projects/')).toEqual({ kind: 'home', view: 'home' });
+    expect(parseRoute('/projects/abc')).toEqual({ kind: 'home', view: 'home' });
   });
 
   it('parses /design-systems as the design-systems entry view', () => {
@@ -71,20 +73,16 @@ describe('router entry sub-views', () => {
     expect(buildPath({ kind: 'home', view: 'library' })).toBe('/');
   });
 
-  it('still parses /projects/<id> as a project detail route', () => {
-    expect(parseRoute('/projects/abc')).toEqual({
-      kind: 'project',
-      projectId: 'abc',
-      conversationId: null,
-      fileName: null,
-    });
+  it('still builds legacy project route objects to workspace-native paths', () => {
+    expect(buildPath({ kind: 'project', projectId: 'abc', conversationId: null, fileName: null })).toBe(
+      '/workspaces/workspace-main/projects/abc',
+    );
   });
 
   it('round-trips entry sub-views through buildPath', () => {
     for (const route of [
       { kind: 'home', view: 'home' } as Route,
       { kind: 'home', view: 'onboarding' } as Route,
-      { kind: 'home', view: 'projects' } as Route,
       { kind: 'home', view: 'tasks' } as Route,
       { kind: 'home', view: 'plugins' } as Route,
       { kind: 'home', view: 'design-systems' } as Route,

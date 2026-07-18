@@ -2,7 +2,11 @@ import type { Express } from 'express';
 import type Database from 'better-sqlite3';
 import path from 'node:path';
 import fs from 'node:fs';
-import type { DesignSystemTokenContractRebuildJobResponse } from '@open-design/contracts';
+import type {
+  DesignSystemTokenContractRebuildJobResponse,
+  InstallWorkspaceCapabilityResponse,
+  ListWorkspaceCapabilityBindingsResponse,
+} from '@open-design/contracts';
 import { detectAgents, detectAgentsStream } from '../agents.js';
 import {
   SkillImportError,
@@ -27,6 +31,11 @@ import { renderDesignSystemShowcase } from '../design-systems/showcase.js';
 import { listPromptTemplates, readPromptTemplate } from '../media/prompt-templates.js';
 import { readAppConfig } from '../app-config.js';
 import { installFromTarget, uninstallById } from '../library-install.js';
+import { requireWorkspace } from '../loop/runtime.js';
+import {
+  listWorkspaceCapabilityBindings,
+  upsertWorkspaceCapabilityBinding,
+} from '../loop/persistence.js';
 import type { RouteDeps } from '../server-context.js';
 
 export interface RegisterAtomRoutesDeps {
@@ -34,7 +43,7 @@ export interface RegisterAtomRoutesDeps {
   resources: { FIRST_PARTY_ATOMS: Array<{ id: string; taskKinds: string[]; [key: string]: unknown }> };
 }
 
-export interface RegisterStaticResourceRoutesDeps extends RouteDeps<'http' | 'paths' | 'resources'> {
+export interface RegisterStaticResourceRoutesDeps extends RouteDeps<'db' | 'http' | 'paths' | 'resources'> {
   tokenContractRebuild?: {
     maybeStartForImportedDesignSystem?: (
       designSystemId: string,
@@ -69,6 +78,7 @@ export function registerAtomRoutes(app: Express, ctx: RegisterAtomRoutesDeps) {
 }
 
 export function registerStaticResourceRoutes(app: Express, ctx: RegisterStaticResourceRoutesDeps) {
+  const { db } = ctx;
   const {
     RUNTIME_DATA_DIR,
     RUNTIME_DATA_DIR_CANONICAL,
@@ -663,6 +673,34 @@ export function registerStaticResourceRoutes(app: Express, ctx: RegisterStaticRe
     } catch (err: any) {
       res.status(500).json({ error: String(err) });
     }
+  });
+
+  app.get('/api/workspaces/:workspaceId/design-systems', (req, res) => {
+    const ws = requireWorkspace(db, req.params.workspaceId, res);
+    if (!ws) return;
+    const body: ListWorkspaceCapabilityBindingsResponse = {
+      bindings: listWorkspaceCapabilityBindings(db, ws.id, 'design-system'),
+    };
+    res.json(body);
+  });
+
+  app.post('/api/workspaces/:workspaceId/design-systems/install', (req, res) => {
+    const ws = requireWorkspace(db, req.params.workspaceId, res);
+    if (!ws) return;
+    const capabilityId = typeof req.body?.capabilityId === 'string' ? req.body.capabilityId.trim() : '';
+    if (!capabilityId) {
+      res.status(400).json({ error: 'capabilityId required' });
+      return;
+    }
+    const response: InstallWorkspaceCapabilityResponse = {
+      binding: upsertWorkspaceCapabilityBinding(db, {
+        workspaceId: ws.id,
+        capabilityType: 'design-system',
+        capabilityId,
+        versionId: req.body?.versionId ?? null,
+      }),
+    };
+    res.status(201).json(response);
   });
 
   app.post('/api/design-systems/import/local', async (req, res) => {

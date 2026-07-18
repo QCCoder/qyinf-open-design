@@ -70,7 +70,7 @@ import {
   type VelaLoginStatus,
 } from './providers/daemon';
 import { AMR_LOGIN_STATUS_EVENT } from './components/amrLoginPolling';
-import { goBack, navigate, useRoute } from './router';
+import { goBack, navigate, useRoute, type Route } from './router';
 import {
   fetchDaemonConfig,
   DEFAULT_PET,
@@ -152,6 +152,24 @@ const APP_CONFIG_CHANGED_EVENT = 'open-design:app-config-changed';
 const AMR_AGENT_ID = 'amr';
 const AMR_PROFILE_ENV_KEY = 'OPEN_DESIGN_AMR_PROFILE';
 const AGENT_FOCUS_REFRESH_THROTTLE_MS = 10_000;
+
+function projectRoute(
+  project: Project,
+  fileName: string | null = null,
+  conversationId: string | null = null,
+): Extract<Route, { kind: 'workspace-project' }> {
+  return {
+    kind: 'workspace-project',
+    workspaceId: project.workspaceId,
+    projectId: project.id,
+    conversationId,
+    fileName,
+  };
+}
+
+function isProjectRoute(route: Route): route is Extract<Route, { kind: 'project' | 'workspace-project' }> {
+  return route.kind === 'project' || route.kind === 'workspace-project';
+}
 
 export function shouldSyncMediaProvidersOnSave(
   mediaProviders: AppConfig['mediaProviders'],
@@ -688,8 +706,8 @@ function AppInner() {
   // another repo. Best-effort fire-and-forget; the daemon holds it in
   // memory with a short TTL and the MCP layer falls back to
   // {active:false} if this hasn't run.
-  const activeProjectId = route.kind === 'project' ? route.projectId : null;
-  const activeFileName = route.kind === 'project' ? route.fileName : null;
+  const activeProjectId = isProjectRoute(route) ? route.projectId : null;
+  const activeFileName = isProjectRoute(route) ? route.fileName : null;
   // Gate the privacy banner on three things:
   //   1. Daemon config has hydrated (privacyDecisionAt is daemon-owned).
   //   2. The user has not yet made a privacy decision.
@@ -1612,13 +1630,9 @@ function AppInner() {
           ...curr.filter((p) => p.id !== project.id),
         ]);
       });
-      const projectRoute = {
-        kind: 'project',
-        projectId: project.id,
-        fileName: null,
-      } as const;
-      openWorkspaceTab(projectRoute);
-      navigate(projectRoute);
+      const routeForProject = projectRoute(project);
+      openWorkspaceTab(routeForProject);
+      navigate(routeForProject);
       return true;
     },
     [analytics.track, rememberLocalProject],
@@ -1675,10 +1689,8 @@ function AppInner() {
       ]);
       void refreshDesignSystems();
       navigate({
-        kind: 'project',
-        projectId: result.project.id,
+        ...projectRoute(result.project),
         conversationId: result.conversationId,
-        fileName: null,
       });
     },
     [refreshDesignSystems, rememberLocalProject],
@@ -1693,10 +1705,8 @@ function AppInner() {
         ...curr.filter((p) => p.id !== result.project.id),
       ]);
       navigate({
-        kind: 'project',
-        projectId: result.project.id,
+        ...projectRoute(result.project),
         conversationId: result.conversationId,
-        fileName: null,
       });
     },
     [rememberLocalProject],
@@ -1731,9 +1741,7 @@ function AppInner() {
         ...curr.filter((p) => p.id !== project.id),
       ]);
       navigate({
-        kind: 'project',
-        projectId: project.id,
-        fileName: null,
+        ...projectRoute(project),
       });
       return outcome;
     },
@@ -1751,9 +1759,7 @@ function AppInner() {
         ...curr.filter((p) => p.id !== result.project.id),
       ]);
       navigate({
-        kind: 'project',
-        projectId: result.project.id,
-        fileName: result.entryFile,
+        ...projectRoute(result.project, result.entryFile),
       });
       return { ok: true };
     } catch (err) {
@@ -1769,9 +1775,7 @@ function AppInner() {
     rememberLocalProject(result.project.id);
     setProjects((curr) => [result.project, ...curr.filter((p) => p.id !== result.project.id)]);
     navigate({
-      kind: 'project',
-      projectId: result.project.id,
-      fileName: null,
+      ...projectRoute(result.project),
     });
   }, [rememberLocalProject]);
 
@@ -1795,6 +1799,7 @@ function AppInner() {
       // and the route-guard effect would bounce the user back to Home.
       const stub: Project = {
         id: result.projectId,
+        workspaceId: 'workspace-main',
         name: '',
         skillId: null,
         designSystemId: null,
@@ -1807,23 +1812,26 @@ function AppInner() {
       reconcileFetchedProjects(list, request);
     }
     navigate({
-      kind: 'project',
+      kind: 'workspace-project',
+      workspaceId: project?.workspaceId ?? 'workspace-main',
       projectId: result.projectId,
+      conversationId: null,
       fileName: null,
     });
   }, [beginProjectListRequest, rememberLocalProject, reconcileFetchedProjects]);
 
   const handleOpenProject = useCallback(async (id: string, fileName?: string): Promise<boolean> => {
     const routeFileName = fileName ?? null;
-    if (projectsRef.current.some((project) => project.id === id)) {
-      navigate({ kind: 'project', projectId: id, fileName: routeFileName });
+    const currentProject = projectsRef.current.find((project) => project.id === id);
+    if (currentProject) {
+      navigate(projectRoute(currentProject, routeFileName));
       return true;
     }
     try {
       const project = await getProject(id);
       if (project) {
         setProjects((curr) => [project, ...curr.filter((candidate) => candidate.id !== project.id)]);
-        navigate({ kind: 'project', projectId: id, fileName: routeFileName });
+        navigate(projectRoute(project, routeFileName));
         return true;
       }
       const request = beginProjectListRequest();
@@ -1833,7 +1841,7 @@ function AppInner() {
         ? undefined
         : list.find((candidate) => candidate.id === id);
       if (fetchedProject) {
-        navigate({ kind: 'project', projectId: id, fileName: routeFileName });
+        navigate(projectRoute(fetchedProject, routeFileName));
         return true;
       }
     } catch {
@@ -1872,7 +1880,18 @@ function AppInner() {
   }, [config.pet?.enabled, daemonLive, projects]);
 
   const handleOpenLiveArtifact = useCallback((projectId: string, artifactId: string) => {
-    navigate({ kind: 'project', projectId, fileName: liveArtifactTabId(artifactId) });
+    const project = projectsRef.current.find((candidate) => candidate.id === projectId);
+    if (project) {
+      navigate(projectRoute(project, liveArtifactTabId(artifactId)));
+      return;
+    }
+    navigate({
+      kind: 'workspace-project',
+      workspaceId: 'workspace-main',
+      projectId,
+      conversationId: null,
+      fileName: liveArtifactTabId(artifactId),
+    });
   }, []);
 
   const handleDeleteProject = useCallback(async (id: string) => {
@@ -1881,7 +1900,7 @@ function AppInner() {
     clearLocalProject(id, { deleted: true });
     iframeKeepAlivePool.evictProject(id, { includeActive: true });
     setProjects((curr) => curr.filter((p) => p.id !== id));
-    if (route.kind === 'project' && route.projectId === id) {
+    if (isProjectRoute(route) && route.projectId === id) {
       navigate({ kind: 'home', view: 'home' });
     }
     return true;
@@ -1897,7 +1916,7 @@ function AppInner() {
   }, []);
 
   const handleBack = useCallback(() => {
-    const currentProjectId = route.kind === 'project' ? route.projectId : null;
+    const currentProjectId = isProjectRoute(route) ? route.projectId : null;
     goBack({ kind: 'home', view: 'projects' });
     if (currentProjectId && typeof window !== 'undefined') {
       window.setTimeout(() => {
@@ -1907,7 +1926,7 @@ function AppInner() {
   }, [iframeKeepAlivePool, route]);
 
   const handleClearPendingPrompt = useCallback(() => {
-    const projectId = route.kind === 'project' ? route.projectId : null;
+    const projectId = isProjectRoute(route) ? route.projectId : null;
     if (!projectId) return;
     setProjects((curr) =>
       curr.map((p) =>
@@ -1918,7 +1937,7 @@ function AppInner() {
   }, [route]);
 
   const handleTouchProject = useCallback(() => {
-    const projectId = route.kind === 'project' ? route.projectId : null;
+    const projectId = isProjectRoute(route) ? route.projectId : null;
     if (!projectId) return;
     const updatedAt = Date.now();
     setProjects((curr) =>
@@ -2006,14 +2025,15 @@ function AppInner() {
   }, []);
 
   const loadedActiveProject =
-    route.kind === 'project'
+    isProjectRoute(route)
       ? (projects.find((p) => p.id === route.projectId) ?? null)
       : null;
   const routeProjectPlaceholder = useMemo<Project | null>(() => {
-    if (route.kind !== 'project') return null;
+    if (!isProjectRoute(route)) return null;
     const now = Date.now();
     return {
       id: route.projectId,
+      workspaceId: route.kind === 'workspace-project' ? route.workspaceId : 'workspace-main',
       name: 'Untitled',
       skillId: null,
       designSystemId: null,
@@ -2027,7 +2047,7 @@ function AppInner() {
   // that finishes after the project list comes back). Fetch it in the
   // background so the view can render rather than bouncing to home.
   useEffect(() => {
-    if (route.kind !== 'project') return;
+    if (!isProjectRoute(route)) return;
     if (loadedActiveProject) return;
     if (!projects.length && !daemonLive) return;
     if (projects.some((p) => p.id === route.projectId)) return;
@@ -2279,7 +2299,15 @@ function AppInner() {
               ...curr.filter((p) => p.id !== project.id),
             ]);
           }
-          navigate({ kind: 'project', projectId, conversationId: conversationId ?? null, fileName: null });
+          navigate(project
+            ? projectRoute(project, null, conversationId ?? null)
+            : {
+                kind: 'workspace-project',
+                workspaceId: 'workspace-main',
+                projectId,
+                conversationId: conversationId ?? null,
+                fileName: null,
+              });
         }}
         onProjectPrepared={(project) => {
           setProjects((curr) => [
@@ -2317,8 +2345,8 @@ function AppInner() {
       <ProjectView
         key={activeProject.id}
         project={activeProject}
-        routeFileName={route.kind === 'project' ? route.fileName : null}
-        routeConversationId={route.kind === 'project' ? route.conversationId : null}
+        routeFileName={isProjectRoute(route) ? route.fileName : null}
+        routeConversationId={isProjectRoute(route) ? route.conversationId : null}
         config={config}
         agents={agents}
         skills={enabledFunctionalSkills}

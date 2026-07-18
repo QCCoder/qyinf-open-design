@@ -1,11 +1,13 @@
 // CXIN Loop — Workspace detail shell (native OD section).
 //
 // Rendered inside EntryShell's content area, so it shares the left nav rail +
-// topbar. URL-driven: the `view` prop is the active tab (overview | backlog |
-// skills | repos) and switching a tab calls `navigate({ kind: 'workspace' })`.
+// topbar. URL-driven: the `view` prop is the active workspace view and
+// switching a tab calls `navigate({ kind: 'workspace' })`.
 // The overview tab renders aggregate counts from `/api/workspaces/:id/overview`
 // plus next-step cards and the imported-resource summary; the other tabs
-// delegate to BacklogView / SkillsView / ReposView.
+// delegate to focused workspace panels. Global capability catalogs such as
+// Skills, Plugins, and Design Systems belong in Library / Settings; workspace
+// routes for those types are only scoped binding views, not primary tabs.
 //
 // Styling uses the same global, token-backed classes as the native OD sections
 // (Home/Projects/Tasks) — no CSS Module.
@@ -16,14 +18,23 @@ import { Button } from '@open-design/components';
 import type { WorkspaceOverviewResponse } from '@open-design/contracts';
 
 import { useT } from '../../i18n';
-import type { Dict } from '../../i18n/types';
 import { navigate } from '../../router';
 import { fetchOverview } from '../../providers/loop';
 import BacklogView from './BacklogView';
 import SkillsView from './SkillsView';
 import ReposView from './ReposView';
 
-type WorkspaceViewKind = 'overview' | 'backlog' | 'skills' | 'repos';
+type WorkspaceViewKind =
+  | 'overview'
+  | 'chat'
+  | 'projects'
+  | 'artifacts'
+  | 'design-systems'
+  | 'skills'
+  | 'plugins'
+  | 'backlog'
+  | 'repos'
+  | 'automations';
 
 export type { WorkspaceViewKind };
 
@@ -35,11 +46,14 @@ interface Props {
   runtimeConfigured?: boolean;
 }
 
-const TABS: ReadonlyArray<{ key: WorkspaceViewKind; label: keyof Dict }> = [
-  { key: 'overview', label: 'loop.workspace.tab.overview' },
-  { key: 'backlog', label: 'loop.workspace.tab.backlog' },
-  { key: 'skills', label: 'loop.workspace.tab.skills' },
-  { key: 'repos', label: 'loop.workspace.tab.repos' },
+const TABS: ReadonlyArray<{ key: WorkspaceViewKind; label: string }> = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'chat', label: 'Chat' },
+  { key: 'projects', label: 'Projects' },
+  { key: 'artifacts', label: 'Artifacts' },
+  { key: 'backlog', label: 'Backlog' },
+  { key: 'repos', label: 'Repos' },
+  { key: 'automations', label: 'Automations' },
 ];
 
 // Normalize the overview so a daemon that predates the unified-resource
@@ -123,7 +137,7 @@ export function WorkspaceView({ workspaceId, view, runtimeConfigured = false }: 
             aria-current={tab.key === view ? 'page' : undefined}
             onClick={() => switchTab(tab.key)}
           >
-            {t(tab.label)}
+            {tab.label}
           </button>
         ))}
       </nav>
@@ -208,12 +222,91 @@ export function WorkspaceView({ workspaceId, view, runtimeConfigured = false }: 
         ) : (
           <div className="tab-empty">{t('loop.workspace.overview.empty')}</div>
         )
+      ) : view === 'chat' ? (
+        <WorkspacePlaceholderPanel
+          title="Chat"
+          body="Workspace chat runs are created through this workspace. The full chat composer will be mounted here in the next UI pass."
+        />
+      ) : view === 'projects' ? (
+        <WorkspaceJsonPanel title="Projects" url={`/api/workspaces/${encodeURIComponent(workspaceId)}/projects`} />
+      ) : view === 'artifacts' ? (
+        <WorkspacePlaceholderPanel
+          title="Artifacts"
+          body="Artifacts now carry workspace ownership. The workspace artifact list endpoint/UI is next."
+        />
+      ) : view === 'design-systems' ? (
+        <WorkspaceJsonPanel title="Design Systems" url={`/api/workspaces/${encodeURIComponent(workspaceId)}/design-systems`} />
+      ) : view === 'plugins' ? (
+        <WorkspaceJsonPanel title="Plugins" url={`/api/workspaces/${encodeURIComponent(workspaceId)}/plugins`} />
+      ) : view === 'automations' ? (
+        <WorkspacePlaceholderPanel
+          title="Automations"
+          body="Automations belong inside the workspace shell. This view is reserved for the scoped automation list."
+        />
       ) : view === 'backlog' ? (
         <BacklogView workspaceId={workspaceId} />
       ) : view === 'skills' ? (
         <SkillsView workspaceId={workspaceId} />
       ) : (
         <ReposView workspaceId={workspaceId} />
+      )}
+    </section>
+  );
+}
+
+function WorkspacePlaceholderPanel({ title, body }: { title: string; body: string }) {
+  return (
+    <section className="automations-saved">
+      <div className="automations-section-head">
+        <span className="automations-section__label">{title}</span>
+      </div>
+      <div className="tab-empty">{body}</div>
+    </section>
+  );
+}
+
+function WorkspaceJsonPanel({ title, url }: { title: string; url: string }) {
+  const t = useT();
+  const [data, setData] = useState<unknown>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    fetch(url)
+      .then(async (resp) => {
+        if (!resp.ok) throw new Error(`${resp.status}`);
+        return resp.json() as Promise<unknown>;
+      })
+      .then((json) => {
+        if (!cancelled) setData(json);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [url]);
+
+  return (
+    <section className="automations-saved">
+      <div className="automations-section-head">
+        <span className="automations-section__label">{title}</span>
+      </div>
+      {loading ? (
+        <div className="tab-empty">{t('loop.common.loading')}</div>
+      ) : error ? (
+        <div className="tab-empty">{error}</div>
+      ) : (
+        <pre className="tab-empty" style={{ textAlign: 'left', whiteSpace: 'pre-wrap' }}>
+          {JSON.stringify(data, null, 2)}
+        </pre>
       )}
     </section>
   );

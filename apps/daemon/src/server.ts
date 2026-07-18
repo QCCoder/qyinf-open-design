@@ -2991,6 +2991,7 @@ export async function startServer({
 
   // Resource catalog
   registerStaticResourceRoutes(app, {
+    db,
     http: httpDeps,
     paths: pathDeps,
     resources: {

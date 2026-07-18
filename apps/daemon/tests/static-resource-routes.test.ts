@@ -7,7 +7,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { DesignSystemTokenContractRebuildJobResponse } from '@open-design/contracts';
 
 import { isLocalSameOrigin } from '../src/origin-validation.js';
+import { closeDatabase, openDatabase } from '../src/db.js';
 import { listDesignSystems } from '../src/design-systems/index.js';
+import { insertWorkspace } from '../src/loop/persistence.js';
 import { registerStaticResourceRoutes } from '../src/routes/static-resource.js';
 
 describe('static resource mutation routes', () => {
@@ -15,14 +17,18 @@ describe('static resource mutation routes', () => {
   let baseUrl: string;
   let tempRoot: string;
   let catalogReadCount = 0;
+  let workspaceId: string;
 
   beforeAll(
     () =>
       new Promise<void>((resolve) => {
         tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'od-static-routes-'));
+        const db = openDatabase(tempRoot, { dataDir: path.join(tempRoot, 'data') });
+        workspaceId = insertWorkspace(db, { name: 'W', storagePath: 'w' }).id;
         const app = express();
         app.use(express.json({ limit: '4mb' }));
         registerStaticResourceRoutes(app, {
+          db,
           http: {
             createSseResponse: () => undefined,
             isLocalSameOrigin,
@@ -84,6 +90,7 @@ describe('static resource mutation routes', () => {
     () =>
       new Promise<void>((resolve) => {
         server.close(() => {
+          closeDatabase();
           fs.rmSync(tempRoot, { recursive: true, force: true });
           resolve();
         });
@@ -154,6 +161,28 @@ describe('static resource mutation routes', () => {
     expect(await res.json()).toMatchObject({ code: 'BAD_REQUEST' });
     expect(catalogReadCount).toBe(0);
   });
+
+  it('installs and lists a workspace design-system binding', async () => {
+    const install = await fetch(`${baseUrl}/api/workspaces/${workspaceId}/design-systems/install`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ capabilityId: 'user:brand-kit', versionId: '3' }),
+    });
+    expect(install.status).toBe(201);
+    const body = (await install.json()) as { binding: { workspaceId: string; capabilityType: string; capabilityId: string; versionId: string | null; enabled: boolean } };
+    expect(body.binding).toMatchObject({
+      workspaceId,
+      capabilityType: 'design-system',
+      capabilityId: 'user:brand-kit',
+      versionId: '3',
+      enabled: true,
+    });
+
+    const list = await fetch(`${baseUrl}/api/workspaces/${workspaceId}/design-systems`);
+    expect(list.status).toBe(200);
+    const listBody = (await list.json()) as { bindings: Array<{ capabilityId: string }> };
+    expect(listBody.bindings.map((binding) => binding.capabilityId)).toEqual(['user:brand-kit']);
+  });
 });
 
 describe('design system import catalog lookup', () => {
@@ -162,6 +191,7 @@ describe('design system import catalog lookup', () => {
   let tempRoot: string;
   let sourceRoot: string;
   let userDesignSystemsDir: string;
+  let db: ReturnType<typeof openDatabase>;
   let maybeStartTokenContractRebuild:
     | ((designSystemId: string) => Promise<DesignSystemTokenContractRebuildJobResponse | undefined>)
     | undefined;
@@ -170,6 +200,7 @@ describe('design system import catalog lookup', () => {
     () =>
       new Promise<void>((resolve) => {
         tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'od-static-import-'));
+        db = openDatabase(tempRoot, { dataDir: path.join(tempRoot, 'data') });
         sourceRoot = path.join(tempRoot, 'source-app');
         userDesignSystemsDir = path.join(tempRoot, 'user-design-systems');
         fs.mkdirSync(path.join(sourceRoot, 'src', 'styles'), { recursive: true });
@@ -189,6 +220,7 @@ describe('design system import catalog lookup', () => {
         const app = express();
         app.use(express.json({ limit: '4mb' }));
         registerStaticResourceRoutes(app, {
+          db,
           http: {
             createSseResponse: () => undefined,
             isLocalSameOrigin,
@@ -259,6 +291,7 @@ describe('design system import catalog lookup', () => {
     () =>
       new Promise<void>((resolve) => {
         server.close(() => {
+          closeDatabase();
           fs.rmSync(tempRoot, { recursive: true, force: true });
           resolve();
         });

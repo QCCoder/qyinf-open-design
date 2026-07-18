@@ -6,14 +6,22 @@ import path from 'node:path';
 
 import { closeDatabase, openDatabase } from '../src/db.js';
 import { registerSkillPluginRoutes } from '../src/loop/skill-plugin-routes.js';
+import { insertWorkspace } from '../src/loop/persistence.js';
 import { listSkills } from '../src/skills.js';
-import type { AddSkillPluginVersionResponse, CreateSkillPluginResponse, ListSkillPluginsResponse, SkillPluginVersion } from '@open-design/contracts';
+import type {
+  AddSkillPluginVersionResponse,
+  CreateSkillPluginResponse,
+  InstallWorkspaceCapabilityResponse,
+  ListSkillPluginsResponse,
+  SkillPluginVersion,
+} from '@open-design/contracts';
 
 describe('loop skill-plugin library routes', () => {
   let tempDir: string;
   let app: express.Express;
   let port = 0;
   let server: ReturnType<express.Express['listen']> | undefined;
+  let wsId: string;
 
   async function listen(a: express.Express) {
     const s = a.listen(0, '127.0.0.1');
@@ -25,6 +33,7 @@ describe('loop skill-plugin library routes', () => {
   beforeEach(async () => {
     tempDir = mkdtempSync(path.join(os.tmpdir(), 'od-loop-sp-routes-'));
     const db = openDatabase(tempDir, { dataDir: tempDir });
+    wsId = insertWorkspace(db, { name: 'W', storagePath: 'w' }).id;
     app = express(); app.use(express.json());
     registerSkillPluginRoutes(app, { db, skillsRoots: [] }); // empty roots; scan-import tested in Task 3
     const r = await listen(app); server = r.server; port = r.port;
@@ -46,6 +55,28 @@ describe('loop skill-plugin library routes', () => {
 
     const got = await (await fetch(`http://127.0.0.1:${port}/api/skill-plugins/${created.item.id}`)).json() as CreateSkillPluginResponse;
     expect(got.item.id).toBe(created.item.id);
+  });
+
+  it('installs and lists a workspace plugin binding', async () => {
+    const install = await fetch(`http://127.0.0.1:${port}/api/workspaces/${wsId}/plugins/install`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ capabilityId: 'plugin:storybook', versionId: '2' }),
+    });
+    expect(install.status).toBe(201);
+    const body = (await install.json()) as InstallWorkspaceCapabilityResponse;
+    expect(body.binding).toMatchObject({
+      workspaceId: wsId,
+      capabilityType: 'plugin',
+      capabilityId: 'plugin:storybook',
+      versionId: '2',
+      enabled: true,
+    });
+
+    const list = await fetch(`http://127.0.0.1:${port}/api/workspaces/${wsId}/plugins`);
+    expect(list.status).toBe(200);
+    const listBody = (await list.json()) as { bindings: Array<{ capabilityId: string }> };
+    expect(listBody.bindings.map((binding) => binding.capabilityId)).toEqual(['plugin:storybook']);
   });
 
   it('adds a new version and lists versions (auto-bumps)', async () => {

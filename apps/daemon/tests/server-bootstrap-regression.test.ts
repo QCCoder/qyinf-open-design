@@ -486,6 +486,7 @@ describe('bootstrap route regressions', () => {
       },
     });
     registerStaticResourceRoutes(app, {
+      db: {} as never,
       http: httpDeps,
       paths,
       resources: {

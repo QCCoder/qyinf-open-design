@@ -36,9 +36,19 @@ import type {
 export type { PluginInstallOutcome } from '@open-design/contracts';
 export type { PluginShareAction } from '@open-design/contracts';
 
-export async function listProjects(options?: { throwOnError?: boolean }): Promise<Project[]> {
+async function defaultWorkspaceId(): Promise<string> {
+  const resp = await fetch('/api/workspaces/default');
+  if (!resp.ok) throw new Error(`default workspace ${resp.status}`);
+  const json = (await resp.json()) as { workspace?: { id?: unknown } };
+  const id = json.workspace?.id;
+  if (typeof id !== 'string' || !id) throw new Error('default workspace missing');
+  return id;
+}
+
+export async function listProjects(options?: { throwOnError?: boolean; workspaceId?: string }): Promise<Project[]> {
   try {
-    const resp = await fetch('/api/projects');
+    const workspaceId = options?.workspaceId ?? await defaultWorkspaceId();
+    const resp = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/projects`);
     if (!resp.ok) {
       if (options?.throwOnError) throw new Error(`projects ${resp.status}`);
       return [];
@@ -84,6 +94,7 @@ export async function getProjectDetail(
 }
 
 export async function createProject(input: {
+  workspaceId?: string;
   name: string;
   projectLocationId?: string;
   skillId: string | null;
@@ -99,6 +110,7 @@ export async function createProject(input: {
   pluginInputs?: Record<string, unknown>;
 }): Promise<{ project: Project; conversationId: string; appliedPluginSnapshotId?: string }> {
   try {
+    const workspaceId = input.workspaceId ?? await defaultWorkspaceId();
     // `randomUUID` falls back to `crypto.getRandomValues` / `Math.random`
     // when `crypto.randomUUID` is unavailable. Open Design served over
     // plain HTTP on a LAN IP (Docker / unRAID self-hosting) is a
@@ -106,10 +118,10 @@ export async function createProject(input: {
     // calling it directly throws — the surrounding try/catch then turns
     // the Create button into a silent no-op (issue #849).
     const id = randomUUID();
-    const resp = await fetch('/api/projects', {
+    const resp = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/projects`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, ...input }),
+      body: JSON.stringify({ id, ...input, workspaceId: undefined }),
     });
     if (!resp.ok) {
       let message = 'Could not create project';

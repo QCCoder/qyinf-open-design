@@ -8,7 +8,12 @@ import { closeDatabase, openDatabase } from '../src/db.js';
 import { registerSkillInstallationRoutes } from '../src/loop/skill-installation-routes.js';
 import { registerSkillPluginRoutes } from '../src/loop/skill-plugin-routes.js';
 import { insertWorkspace } from '../src/loop/persistence.js';
-import type { InstallSkillPluginResponse, ListSkillInstallationsResponse, CreateSkillPluginResponse } from '@open-design/contracts';
+import type {
+  CreateSkillPluginResponse,
+  InstallSkillPluginResponse,
+  InstallWorkspaceCapabilityResponse,
+  ListSkillInstallationsResponse,
+} from '@open-design/contracts';
 
 describe('loop skill installation routes', () => {
   let tempDir: string;
@@ -63,6 +68,28 @@ describe('loop skill installation routes', () => {
 
     const del = await fetch(`http://127.0.0.1:${port}/api/workspaces/${wsId}/skill-installations/${inst.installation.id}`, { method: 'DELETE' });
     expect(del.status).toBe(204);
+  });
+
+  it('installs and lists a workspace skill binding', async () => {
+    const install = await fetch(`http://127.0.0.1:${port}/api/workspaces/${wsId}/skills/install`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ capabilityId: 'skill:brainstorming', versionId: '1' }),
+    });
+    expect(install.status).toBe(201);
+    const body = (await install.json()) as InstallWorkspaceCapabilityResponse;
+    expect(body.binding).toMatchObject({
+      workspaceId: wsId,
+      capabilityType: 'skill',
+      capabilityId: 'skill:brainstorming',
+      versionId: '1',
+      enabled: true,
+    });
+
+    const list = await fetch(`http://127.0.0.1:${port}/api/workspaces/${wsId}/skills`);
+    expect(list.status).toBe(200);
+    const listBody = (await list.json()) as { bindings: Array<{ capabilityId: string }> };
+    expect(listBody.bindings.map((binding) => binding.capabilityId)).toEqual(['skill:brainstorming']);
   });
 
   it('rejects a duplicate install of the same item (400)', async () => {
