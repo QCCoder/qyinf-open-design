@@ -426,7 +426,6 @@ interface Props {
   // shares the left rail + topbar instead of running standalone.
   workspaceId?: string;
   workspaceView?: WorkspaceViewKind;
-  runtimeConfigured?: boolean;
 }
 
 // Map an EntryNavRail view id to the analytics `element` enum on
@@ -529,7 +528,6 @@ export function EntryShell({
   onCompleteOnboarding,
   workspaceId,
   workspaceView,
-  runtimeConfigured,
 }: Props) {
   const t = useT();
   const { locale: uiLocale } = useI18n();
@@ -1224,7 +1222,6 @@ export function EntryShell({
                 <WorkspaceView
                   workspaceId={workspaceId}
                   view={workspaceView ?? 'overview'}
-                  runtimeConfigured={runtimeConfigured}
                 />
               ) : (
                 <WorkspacesView />

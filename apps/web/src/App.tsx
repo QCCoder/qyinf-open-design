@@ -2433,11 +2433,6 @@ function AppInner() {
         onCompleteOnboarding={handleCompleteOnboarding}
         workspaceId={route.kind === 'workspace' ? route.workspaceId : undefined}
         workspaceView={route.kind === 'workspace' ? route.view : undefined}
-        runtimeConfigured={
-          config.mode === 'api'
-            ? Boolean(config.apiKey.trim() && config.baseUrl.trim() && config.model.trim())
-            : Boolean(config.agentId)
-        }
       />
     );
   }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LoopOnboardingView } from '../../src/components/loop/LoopOnboardingView';
@@ -80,28 +80,22 @@ describe('LoopOnboardingView', () => {
     expect(screen.queryByText(/创建设计系统|Design system/i)).not.toBeInTheDocument();
   });
 
-  it('auto-creates the main workspace and enters when a Local CLI is available', async () => {
+  it('auto-creates the main workspace and enters without changing OD execution settings', async () => {
     mockFetch('ws_main');
     const { onComplete, onAgentChange, onModeChange } = renderView({ agents: [claudeAgent] });
 
     await waitFor(() => expect(onComplete).toHaveBeenCalledWith('ws_main'));
-    expect(onAgentChange).toHaveBeenCalledWith('claude');
-    expect(onModeChange).toHaveBeenCalledWith('daemon');
+    expect(onAgentChange).not.toHaveBeenCalled();
+    expect(onModeChange).not.toHaveBeenCalled();
   });
 
-  it('stops on BYOK config when no Local CLI is available, then enters on save', async () => {
-    mockFetch('ws_byok');
-    const { onComplete } = renderView({ agents: [] });
+  it('auto-creates the main workspace even when no Local CLI is available', async () => {
+    mockFetch('ws_main');
+    const { onComplete, onAgentChange, onModeChange } = renderView({ agents: [] });
 
-    // No auto-entry without a runtime.
-    expect(await screen.findByText(/未检测到|No Local CLI/i)).toBeInTheDocument();
-    expect(onComplete).not.toHaveBeenCalled();
-
-    fireEvent.change(screen.getByLabelText(/API key/i), { target: { value: 'sk-test' } });
-    fireEvent.change(screen.getByLabelText(/Base URL/i), { target: { value: 'https://api.test' } });
-    fireEvent.change(screen.getByLabelText(/Model/i), { target: { value: 'gpt-test' } });
-    fireEvent.click(screen.getByRole('button', { name: /保存并进入|Save & enter/i }));
-
-    await waitFor(() => expect(onComplete).toHaveBeenCalledWith('ws_byok'));
+    await waitFor(() => expect(onComplete).toHaveBeenCalledWith('ws_main'));
+    expect(onAgentChange).not.toHaveBeenCalled();
+    expect(onModeChange).not.toHaveBeenCalled();
+    expect(screen.queryByText(/未检测到|No Local CLI|BYOK|API key/i)).not.toBeInTheDocument();
   });
 });

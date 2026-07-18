@@ -35,20 +35,16 @@ describe('WorkspaceView overview next steps', () => {
     vi.clearAllMocks();
   });
 
-  it('highlights import and runtime setup for an empty workspace', async () => {
-    render(<WorkspaceView workspaceId="ws_1" view="overview" runtimeConfigured={false} />);
+  it('highlights import for an empty workspace without asking for separate runtime setup', async () => {
+    render(<WorkspaceView workspaceId="ws_1" view="overview" />);
     expect(await screen.findByText(/导入项目|Import project/i)).toBeInTheDocument();
-    expect(screen.getByText(/配置运行环境|Configure runtime/i)).toBeInTheDocument();
+    expect(screen.queryByText(/配置运行环境|Configure runtime/i)).not.toBeInTheDocument();
     expect(screen.getByText(/还没有导入资源|No resources/i)).toBeInTheDocument();
   });
 
-  it('does not flag the runtime card when runtime is configured', async () => {
-    const { container } = render(
-      <WorkspaceView workspaceId="ws_1" view="overview" runtimeConfigured={true} />,
-    );
+  it('only flags the import card when the workspace is empty', async () => {
+    const { container } = render(<WorkspaceView workspaceId="ws_1" view="overview" />);
     await screen.findByText(/导入项目|Import project/i);
-    // Exactly one next-step card is marked active (the import card, since the
-    // workspace is empty) when runtime is already configured.
     const activeCards = container.querySelectorAll('[data-active="true"]');
     expect(activeCards.length).toBe(1);
   });
@@ -64,7 +60,7 @@ describe('WorkspaceView overview next steps', () => {
       installations: 0,
       repos: 0,
     } as unknown as WorkspaceOverviewResponse);
-    render(<WorkspaceView workspaceId="ws_1" view="overview" runtimeConfigured={false} />);
+    render(<WorkspaceView workspaceId="ws_1" view="overview" />);
     expect(await screen.findByText(/导入项目|Import project/i)).toBeInTheDocument();
     expect(screen.getByText(/还没有导入资源|No resources/i)).toBeInTheDocument();
   });

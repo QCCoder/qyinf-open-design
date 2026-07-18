@@ -41,9 +41,6 @@ export type { WorkspaceViewKind };
 interface Props {
   workspaceId: string;
   view: WorkspaceViewKind;
-  /** Whether a runtime (Local CLI agent or BYOK) is already configured.
-   *  Drives the "Configure runtime" next-step card highlight. */
-  runtimeConfigured?: boolean;
 }
 
 const TABS: ReadonlyArray<{ key: WorkspaceViewKind; label: string }> = [
@@ -70,7 +67,7 @@ function normalizeOverview(
   };
 }
 
-export function WorkspaceView({ workspaceId, view, runtimeConfigured = false }: Props) {
+export function WorkspaceView({ workspaceId, view }: Props) {
   const t = useT();
 
   const [overview, setOverview] = useState<WorkspaceOverviewResponse | null>(null);
@@ -169,16 +166,6 @@ export function WorkspaceView({ workspaceId, view, runtimeConfigured = false }: 
                 onClick={() => switchTab('repos')}
               />
               <NextStepCard
-                title={t('loop.overview.next.runtime.title')}
-                body={t('loop.overview.next.runtime.body')}
-                active={!runtimeConfigured}
-                onClick={() => {
-                  // Runtime config lives in Settings; v1 surfaces this as a
-                  // highlighted hint. A dedicated workspace runtime tab is a
-                  // follow-up.
-                }}
-              />
-              <NextStepCard
                 title={t('loop.overview.next.backlog.title')}
                 body={t('loop.overview.next.backlog.body')}
                 active={(overview.resourceCounts['code'] ?? 0) > 0}
@@ -225,14 +212,14 @@ export function WorkspaceView({ workspaceId, view, runtimeConfigured = false }: 
       ) : view === 'chat' ? (
         <WorkspacePlaceholderPanel
           title="Chat"
-          body="Workspace chat runs are created through this workspace. The full chat composer will be mounted here in the next UI pass."
+          body="Start from any project in this workspace. Workspace-level chat will appear here as the experience fills in."
         />
       ) : view === 'projects' ? (
         <WorkspaceJsonPanel title="Projects" url={`/api/workspaces/${encodeURIComponent(workspaceId)}/projects`} />
       ) : view === 'artifacts' ? (
         <WorkspacePlaceholderPanel
           title="Artifacts"
-          body="Artifacts now carry workspace ownership. The workspace artifact list endpoint/UI is next."
+          body="Artifacts created in this workspace will be collected here."
         />
       ) : view === 'design-systems' ? (
         <WorkspaceJsonPanel title="Design Systems" url={`/api/workspaces/${encodeURIComponent(workspaceId)}/design-systems`} />
@@ -241,7 +228,7 @@ export function WorkspaceView({ workspaceId, view, runtimeConfigured = false }: 
       ) : view === 'automations' ? (
         <WorkspacePlaceholderPanel
           title="Automations"
-          body="Automations belong inside the workspace shell. This view is reserved for the scoped automation list."
+          body="Automations for this workspace will be managed here."
         />
       ) : view === 'backlog' ? (
         <BacklogView workspaceId={workspaceId} />

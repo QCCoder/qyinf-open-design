@@ -131,7 +131,6 @@ interface Props {
   onCompleteOnboarding: () => void;
   workspaceId?: string;
   workspaceView?: import('./loop/WorkspaceView').WorkspaceViewKind;
-  runtimeConfigured?: boolean;
 }
 
 export function isTrustedConnectorCallbackOrigin(origin: string, currentOrigin?: string): boolean {
@@ -278,7 +277,6 @@ export function EntryView({
   onCompleteOnboarding,
   workspaceId,
   workspaceView,
-  runtimeConfigured,
 }: Props) {
   const [connectors, setConnectors] = useState<ConnectorDetail[]>([]);
   const [connectorsLoading, setConnectorsLoading] = useState(false);
@@ -398,7 +396,6 @@ export function EntryView({
       onCompleteOnboarding={onCompleteOnboarding}
       workspaceId={workspaceId}
       workspaceView={workspaceView}
-      runtimeConfigured={runtimeConfigured}
     />
   );
 }
