@@ -354,6 +354,54 @@ describe('EntryShell design systems view', () => {
   });
 });
 
+describe('EntryShell workspace view', () => {
+  it('renders the workspaces catalog inside the native entry shell rail', async () => {
+    window.localStorage.setItem('od.entry.railOpen', 'false');
+    globalThis.fetch = vi.fn(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : String(input);
+      if (url.endsWith('/api/workspaces')) {
+        return jsonResponse({
+          workspaces: [
+            {
+              id: 'workspace-main',
+              name: 'Main Workspace',
+              createdAt: 1,
+              updatedAt: 1,
+            },
+          ],
+        });
+      }
+      if (url.endsWith('/api/community/discord')) {
+        return jsonResponse({
+          inviteCode: 'mHAjSMV6gz',
+          inviteUrl: 'https://discord.gg/mHAjSMV6gz',
+          onlineCount: 0,
+          memberCount: 0,
+          fetchedAt: Date.now(),
+          stale: false,
+        });
+      }
+      if (url.endsWith('/api/github/open-design')) {
+        return jsonResponse({
+          repo: 'nexu-io/open-design',
+          stargazers_count: 0,
+          fetchedAt: Date.now(),
+          stale: false,
+        });
+      }
+      return jsonResponse({});
+    }) as typeof fetch;
+
+    renderHome({}, '/workspaces');
+
+    const railButton = screen.getByTestId('entry-nav-workspaces');
+    expect(railButton.closest('nav')?.className).toContain('is-open');
+    expect(screen.getByTestId('entry-view-workspace').getAttribute('data-active')).toBe('true');
+    expect(await screen.findByRole('heading', { name: 'Workspaces' })).toBeTruthy();
+    expect(await screen.findByText('Main Workspace')).toBeTruthy();
+  });
+});
+
 describe('EntryShell new project rail', () => {
   it('creates a blank project directly from the rail plus', async () => {
     window.localStorage.setItem('od.entry.railOpen', 'false');
@@ -465,6 +513,7 @@ describe('EntryShell new project rail', () => {
       projects: [
         {
           id: 'project-existing',
+          workspaceId: 'workspace-main',
           name: 'Existing project',
           skillId: null,
           designSystemId: null,

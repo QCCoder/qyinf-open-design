@@ -32,7 +32,6 @@ import { PetOverlay, type PetTaskCenter } from './components/pet/PetOverlay';
 import { buildPetTaskCenter } from './components/pet/taskCenter';
 import { migrateCustomPetAtlas } from './components/pet/pets';
 import { ProjectView } from './components/ProjectView';
-import { WorkspacesView } from './components/loop/WorkspacesView';
 import { TooltipLayer } from './components/TooltipLayer';
 import { openWorkspaceTab, WorkspaceTabsBar } from './components/WorkspaceTabsBar';
 import {
@@ -2338,8 +2337,6 @@ function AppInner() {
         }
       />
     );
-  } else if (route.kind === 'workspaces') {
-    appMain = <WorkspacesView />;
   } else if (activeProject) {
     appMain = (
       <ProjectView

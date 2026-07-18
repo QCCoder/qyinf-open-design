@@ -93,6 +93,7 @@ import { CenteredLoader } from './Loading';
 import { DesignsTab } from './DesignsTab';
 import { DesignSystemsTab } from './DesignSystemsTab';
 import { LoopOnboardingView } from './loop/LoopOnboardingView';
+import { WorkspacesView } from './loop/WorkspacesView';
 import { WorkspaceView, type WorkspaceViewKind } from './loop/WorkspaceView';
 import { BrandsTab } from './BrandsTab';
 import { EntryNavRail, type EntryView as EntryViewKind } from './EntryNavRail';
@@ -539,7 +540,7 @@ export function EntryShell({
   // view from the route rather than keeping it in component state.
   const route = useRoute();
   const view: EntryViewKind =
-    route.kind === 'workspace'
+    route.kind === 'workspace' || route.kind === 'workspaces'
       ? 'workspace'
       : route.kind === 'home'
         ? route.view
@@ -964,7 +965,7 @@ export function EntryShell({
 
   return (
     <div className="entry-shell entry-shell--no-header">
-      <div className={`entry${railOpen ? ' entry--rail-open' : ''}`}>
+      <div className={`entry${railOpen || view === 'workspace' ? ' entry--rail-open' : ''}`}>
         <EntryNavRail
           view={view}
           onViewChange={changeView}
@@ -976,7 +977,7 @@ export function EntryShell({
             });
             openNewProject();
           }}
-          open={railOpen}
+          open={railOpen || view === 'workspace'}
           onClose={() => setRailOpen(false)}
         />
         <main className="entry-main entry-main--scroll" ref={entryMainScrollRef}>
@@ -1225,7 +1226,9 @@ export function EntryShell({
                   view={workspaceView ?? 'overview'}
                   runtimeConfigured={runtimeConfigured}
                 />
-              ) : null}
+              ) : (
+                <WorkspacesView />
+              )}
             </div>
             {view === 'integrations' ? (
               <IntegrationsView
