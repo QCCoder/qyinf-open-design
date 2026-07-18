@@ -99,32 +99,39 @@ export function WorkspacesView() {
   return (
     <section className={styles.root}>
       <header className={styles.header}>
-        <h1 className={styles.title}>{t('loop.workspaces.title')}</h1>
+        <div className={styles.headerRow}>
+          <h1 className={styles.title}>{t('loop.workspaces.title')}</h1>
+          {!loading && !error ? (
+            <span className={styles.countBadge}>{workspaces.length}</span>
+          ) : null}
+        </div>
       </header>
 
-      <form
-        className={styles.createForm}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void handleCreate();
-        }}
-      >
-        <Input
-          aria-label={t('loop.workspaces.name')}
-          placeholder={t('loop.workspaces.namePlaceholder')}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          disabled={creating}
-          autoComplete="off"
-        />
-        <Button
-          variant="primary"
-          onClick={() => void handleCreate()}
-          disabled={creating || name.trim().length === 0}
+      <div className={styles.createPanel}>
+        <form
+          className={styles.createForm}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleCreate();
+          }}
         >
-          {t('loop.workspaces.createAction')}
-        </Button>
-      </form>
+          <Input
+            aria-label={t('loop.workspaces.name')}
+            placeholder={t('loop.workspaces.namePlaceholder')}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            disabled={creating}
+            autoComplete="off"
+          />
+          <Button
+            variant="primary"
+            onClick={() => void handleCreate()}
+            disabled={creating || name.trim().length === 0}
+          >
+            {t('loop.workspaces.createAction')}
+          </Button>
+        </form>
+      </div>
 
       {loading ? (
         <div className={styles.state}>
@@ -150,8 +157,18 @@ export function WorkspacesView() {
                 className={styles.row}
                 onClick={() => openWorkspace(w.id)}
               >
-                <span className={styles.rowName}>{w.name}</span>
-                <span className={styles.rowMeta}>{formatCreatedAt(w.createdAt)}</span>
+                <span className={styles.rowMain}>
+                  <span className={styles.rowIcon} aria-hidden>
+                    W
+                  </span>
+                  <span className={styles.rowCopy}>
+                    <span className={styles.rowName}>{w.name}</span>
+                    <span className={styles.rowMeta}>{formatCreatedAt(w.createdAt)}</span>
+                  </span>
+                </span>
+                <span className={styles.rowAction} aria-hidden>
+                  →
+                </span>
               </button>
             </li>
           ))}

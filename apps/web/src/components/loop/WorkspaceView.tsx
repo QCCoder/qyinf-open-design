@@ -20,6 +20,8 @@ import type { WorkspaceOverviewResponse } from '@open-design/contracts';
 import { useT } from '../../i18n';
 import { navigate } from '../../router';
 import { fetchOverview } from '../../providers/loop';
+import { listProjects } from '../../state/projects';
+import type { Project } from '../../types';
 import BacklogView from './BacklogView';
 import SkillsView from './SkillsView';
 import ReposView from './ReposView';
@@ -215,7 +217,7 @@ export function WorkspaceView({ workspaceId, view }: Props) {
           body="Start from any project in this workspace. Workspace-level chat will appear here as the experience fills in."
         />
       ) : view === 'projects' ? (
-        <WorkspaceJsonPanel title="Projects" url={`/api/workspaces/${encodeURIComponent(workspaceId)}/projects`} />
+        <WorkspaceProjectsPanel workspaceId={workspaceId} />
       ) : view === 'artifacts' ? (
         <WorkspacePlaceholderPanel
           title="Artifacts"
@@ -241,6 +243,85 @@ export function WorkspaceView({ workspaceId, view }: Props) {
   );
 }
 
+function WorkspaceProjectsPanel({ workspaceId }: { workspaceId: string }) {
+  const t = useT();
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(false);
+    listProjects({ workspaceId, throwOnError: true })
+      .then((list) => {
+        if (cancelled) return;
+        setProjects([...list].sort((a, b) => b.updatedAt - a.updatedAt));
+      })
+      .catch(() => {
+        if (!cancelled) setError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceId]);
+
+  function openProject(projectId: string) {
+    navigate({
+      kind: 'workspace-project',
+      workspaceId,
+      projectId,
+      conversationId: null,
+      fileName: null,
+    });
+  }
+
+  return (
+    <section className="automations-saved">
+      <div className="automations-section-head">
+        <span className="automations-section__label">{t('entry.navProjects')}</span>
+      </div>
+      {loading ? (
+        <div className="tab-empty">{t('loop.common.loading')}</div>
+      ) : error ? (
+        <div className="tab-empty">{t('loop.common.error')}</div>
+      ) : projects.length === 0 ? (
+        <div className="tab-empty">{t('designs.emptyNoProjects')}</div>
+      ) : (
+        <ul className="automations-saved__list">
+          {projects.map((project) => (
+            <li key={project.id} className="automation-row">
+              <button
+                type="button"
+                className="automation-row__main"
+                onClick={() => openProject(project.id)}
+              >
+                <span className="automation-row__icon" aria-hidden>
+                  ✦
+                </span>
+                <span className="automation-row__content">
+                  <span className="automation-row__title">{project.name}</span>
+                  <span className="automation-row__meta">
+                    {relativeTime(project.updatedAt, t)}
+                  </span>
+                </span>
+              </button>
+              <div className="automation-row__actions">
+                <Button variant="ghost" onClick={() => openProject(project.id)}>
+                  {t('brandDetail.openProject')}
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function WorkspacePlaceholderPanel({ title, body }: { title: string; body: string }) {
   return (
     <section className="automations-saved">
@@ -250,6 +331,18 @@ function WorkspacePlaceholderPanel({ title, body }: { title: string; body: strin
       <div className="tab-empty">{body}</div>
     </section>
   );
+}
+
+function relativeTime(ts: number, t: ReturnType<typeof useT>): string {
+  const diff = Date.now() - ts;
+  const min = 60_000;
+  const hr = 60 * min;
+  const day = 24 * hr;
+  if (diff < min) return t('common.justNow');
+  if (diff < hr) return t('common.minutesAgo', { n: Math.floor(diff / min) });
+  if (diff < day) return t('common.hoursAgo', { n: Math.floor(diff / hr) });
+  if (diff < 7 * day) return t('common.daysAgo', { n: Math.floor(diff / day) });
+  return new Date(ts).toLocaleDateString();
 }
 
 function WorkspaceJsonPanel({ title, url }: { title: string; url: string }) {
