@@ -1,0 +1,44 @@
+<h2>Workspace（团队）进入后，项目应该怎样组织？</h2>
+<p class="subtitle">下面只比较信息层级与导航方式。请选择最符合产品负责人日常使用习惯的一种。</p>
+
+<div class="cards">
+  <div class="card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="card-image" style="padding:14px;background:#f6f7f9">
+      <div class="mock-nav">研发团队　　项目组合　团队待办　资源库</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px">
+        <div style="background:white;border:1px solid #dfe3e8;border-radius:8px;padding:12px"><b>Open Design</b><br><small>12 个需求 · 2 个风险</small></div>
+        <div style="background:white;border:1px solid #dfe3e8;border-radius:8px;padding:12px"><b>移动端</b><br><small>8 个需求 · 1 个待审批</small></div>
+      </div>
+      <div class="placeholder" style="margin-top:10px">跨项目进度、风险与团队负载</div>
+    </div>
+    <div class="card-body">
+      <h3>A. 项目组合首页（推荐）</h3>
+      <p>Workspace 首页先管理多个项目；进入项目后再看目标、需求、审批和执行。</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="card-image" style="padding:14px;background:#f6f7f9">
+      <div style="display:flex;min-height:150px">
+        <div class="mock-sidebar" style="width:120px">研发团队<br><br><b>Open Design</b><br>移动端<br>官网</div>
+        <div class="mock-content" style="flex:1"><b>Open Design 总览</b><div class="placeholder" style="margin-top:12px">目标 · 进度 · 风险 · 待审批</div></div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>B. 项目常驻侧栏</h3>
+      <p>项目切换始终可见，默认直接打开最近项目；适合频繁跨项目切换。</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="c" onclick="toggleSelect(this)">
+    <div class="card-image" style="padding:14px;background:#f6f7f9">
+      <div class="mock-nav">研发团队 / Open Design</div>
+      <div style="display:flex;gap:8px;margin-top:12px"><button class="mock-button">总览</button><button class="mock-button">需求</button><button class="mock-button">执行</button><button class="mock-button">知识</button></div>
+      <div class="placeholder" style="margin-top:12px">当前项目完整工作台</div>
+    </div>
+    <div class="card-body">
+      <h3>C. 一个项目一个独立空间</h3>
+      <p>Workspace 只承担权限和归属；用户从项目列表进入后，几乎不再感知 Workspace。</p>
+    </div>
+  </div>
+</div>
