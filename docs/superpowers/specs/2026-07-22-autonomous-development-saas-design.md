@@ -163,9 +163,53 @@ Task 通过不可变 Resource Binding 使用资源：
 
 知识库是普通的版本化目录，不是产品私有内容存储。它可以包含产品规则、API 文档、架构决策记录（ADR）、Runbook、代码规范、术语表和故障复盘。
 
+Workspace 的知识库采用以下标准目录：
+
+```text
+knowledge/
+├── README.md
+├── design/
+│   ├── product-vision.md
+│   ├── DESIGN.md
+│   ├── architecture/
+│   └── decisions/
+├── requirements/
+│   └── <requirement-id>/
+│       ├── brief.md
+│       ├── decisions.md
+│       └── acceptance.md
+├── bugs/
+│   └── <bug-id>/
+│       ├── reproduction.md
+│       └── resolution.md
+├── prototypes/
+│   └── <task-id>/
+│       ├── manifest.md
+│       └── review-history.md
+└── progress/
+    ├── tasks/
+    ├── weekly/
+    └── releases/
+```
+
+各目录职责如下：
+
+- `design/` 保存产品方向、设计系统、架构、长期约束和已经批准的决策。
+- `requirements/` 保存已经确认的 Brief、关键讨论结论和验收标准。
+- `bugs/` 保存复现证据、根因和最终解决方案。
+- `prototypes/` 保存批准版本的 Manifest、Artifact 链接、摘要和评审历史。大型原型文件仍保存在 Artifact Store，不重复提交到知识仓库。
+- `progress/` 保存从 Task 生成的可读进度快照、周报和 Release 汇总。
+
+必须区分两类真相源：
+
+- PostgreSQL 与 Artifact Store 是运行时真相源，负责 Task 当前状态、聊天、Interaction、Run、实时进度和大型产物。
+- Git Knowledge 是长期知识真相源，只保存经过确认、以后仍应该被 AI 使用的内容。
+
+`progress/` 只能从运行时状态生成快照，不能反向覆盖 Task 状态。每个知识条目都应保留来源 Task、消息、Artifact 或代码版本的引用。
+
 全文索引和向量索引按知识库 Commit 生成，并且必须经过 Workspace 和资源权限过滤。检索结果必须返回文件路径和版本引用。索引可以随时删除并重建，不会导致真实知识丢失。
 
-Task 完成后不能直接写入可信知识。knowledge Skill 根据任务证据提取规则、决策或复盘候选，并创建知识变更提案。提案必须包含 Diff、来源和影响范围。授权评审人合并提案后，新 Commit 触发索引刷新，后续任务才能使用这些新知识。
+Task 完成或关键 Stage 获得人工确认后，仍不能直接写入可信知识。knowledge Skill 根据任务证据选择目标目录，提取规则、需求结论、原型索引、进度摘要、架构决策或复盘候选，并创建知识变更提案。提案必须包含 Diff、来源、关联 Task 和影响范围。授权评审人合并提案后，新 Commit 触发索引刷新，后续任务才能使用这些新知识。
 
 ### 6.3 Skill 模型
 
@@ -374,6 +418,7 @@ Fork 是唯一产品代码库。它不调用外部部署的 OD 服务，也不�
 - 需求和 Bug 共用一个 Task 管理入口和执行引擎。
 - 一个 Task 只有一条主聊天时间线。
 - 代码仓库和知识库都是 Workspace 中的 Git 资源。
+- 知识库使用 `design`、`requirements`、`bugs`、`prototypes` 和 `progress` 标准目录，并由 knowledge Skill 通过审核提案维护。
 - Skill 承接 Workflow 与资源，并继续使用标准、可移植的 `SKILL.md`。
 - 新 Task 通过确定性规则检查后立即触发；周期扫描用于恢复。
 - 企业微信和邮件回答通过明确的 Interaction 关联任务。
