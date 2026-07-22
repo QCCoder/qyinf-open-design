@@ -1,113 +1,113 @@
-# Autonomous Development SaaS Design
+# AI 自动开发 SaaS 设计方案
 
-**Date:** 2026-07-22
+**日期：** 2026-07-22
 
-**Status:** Approved in product-design discussion
+**状态：** 已在产品设计讨论中确认
 
-**Implementation strategy:** Fork Open Design as the product codebase and evolve it independently
+**实施路线：** 整体 Fork Open Design，作为独立产品持续演进
 
-## 1. Summary
+## 1. 方案摘要
 
-Build a public SaaS product that turns an initial requirement or bug report into a managed, traceable AI development task. Each task starts with the user's original prompt and keeps all clarification, prototype review, debugging, development progress, artifacts, tests, commits, and pull requests in one canonical chat timeline.
+建设一个公网 SaaS 产品，把用户最初提交的需求或 Bug 转换为可管理、可追踪的 AI 开发任务。每个任务以用户的原始提示词开始，澄清沟通、原型确认、调试、开发进度、产物、测试、Commit 和 PR 全部保存在同一条主聊天时间线中。
 
-The product is an independent fork of Open Design (OD), not a composition of OD plus a separate product. It retains OD's Studio experience, portable Skill model, artifact previews, question forms, and local AI CLI execution approach. It replaces OD's local, single-user assumptions with Workspace isolation, a multi-tenant control plane, persistent task workflows, a queue-backed execution plane, Git-backed resources, and external approval channels.
+本产品是 Open Design（以下简称 OD）的独立 Fork，不采用“独立系统拼接 OD 服务”的方式。产品保留 OD 的 Studio 交互、可移植 Skill、产物预览、问题表单和调用本地 AI CLI 的方式；同时把 OD 的本地单用户架构改造成具备 Workspace 隔离、多租户控制面、持久化工作流、队列化执行、Git 资源管理和外部审批渠道的 SaaS 架构。
 
-## 2. Product principles
+## 2. 产品原则
 
-1. **One task, one canonical conversation.** Background execution may use multiple jobs, stages, or AI CLI processes, but users see one ordered chat timeline.
-2. **Workspace is the management and security boundary.** Repositories, knowledge bases, Skills, workflows, members, channels, credentials, policies, and tasks belong to a Workspace.
-3. **Requirements and bugs share one task system.** Task type selects dynamic fields and a Workflow Skill; it does not create a second execution engine.
-4. **Skills connect workflows to resources.** Resources store durable data. Skills define how that data is discovered, read, changed, reviewed, and delivered.
-5. **Git is the source of truth for code and knowledge.** Search indexes are derived caches. Every run records immutable resource revisions.
-6. **Rules decide whether work may start; AI decides how to route it.** Deterministic policy gates precede AI triage.
-7. **External replies are explicitly correlated.** Enterprise WeChat and email replies resolve through a unique Interaction record, never through model guessing.
-8. **Human approval gates irreversible or high-risk actions.** AI may prepare branches and pull requests but cannot merge or deploy to production automatically.
-9. **The fork evolves independently.** The product does not promise conflict-free synchronization with OD upstream.
+1. **一个任务只有一条主聊天时间线。** 后台可以运行多个 Job、Stage 或 AI CLI 进程，但用户只看到一条有序、连续的聊天记录。
+2. **Workspace 是管理与安全边界。** 代码仓库、知识库、Skill、Workflow、成员、渠道、凭据、策略和任务都归属于 Workspace。
+3. **需求和 Bug 共用一套任务系统。** 任务类型决定动态字段和 Workflow Skill，不复制第二套执行引擎。
+4. **Skill 连接 Workflow 与资源。** 资源保存真实数据，Skill 定义如何发现、读取、修改、审核和交付这些数据。
+5. **代码和知识都以 Git 为唯一真相源。** 搜索索引只是衍生缓存；每次 Run 都记录不可变的资源版本。
+6. **规则决定任务是否可以启动，AI 决定任务如何路由。** 必须先通过确定性 Policy Gate，才能进入 AI Triage。
+7. **外部回复必须显式关联。** 企业微信和邮件回复通过唯一 Interaction 定位任务，禁止让模型猜测回复属于哪个任务。
+8. **不可逆或高风险操作必须人工审批。** AI 可以准备分支和 PR，但不能自动合并 PR 或部署生产环境。
+9. **Fork 后独立演进。** 不承诺与 OD 上游保持无冲突同步。
 
-## 3. Scope
+## 3. 范围
 
-### 3.1 In scope
+### 3.1 本方案包含
 
-- Public SaaS authentication and Workspace isolation.
-- Unified task management for requirements and bugs.
-- A Task Studio derived from the OD Project Studio.
-- Multiple Git code repositories per Workspace.
-- Git-backed knowledge repositories per Workspace.
-- Portable `SKILL.md` support, Workspace Skill installation, permissions, and immutable snapshots.
-- Workflow Skills for requirement development and bug fixing.
-- Automatic task triggering, triage, queuing, retries, and recovery.
-- AI execution through installed CLIs such as Codex, Claude Code, or OpenCode.
-- Prototype, specification, plan, test report, diff, commit, and pull request artifacts.
-- Enterprise WeChat as the primary external approval channel and email as fallback.
-- Auditing of resource revisions, Skill versions, commands, approvals, and artifacts.
+- 公网 SaaS 登录与 Workspace 隔离。
+- 需求和 Bug 的统一任务管理。
+- 从 OD Project Studio 演进而来的 Task Studio。
+- 每个 Workspace 连接多个 Git 代码仓库。
+- 每个 Workspace 维护多个 Git 化知识库。
+- 保留标准 `SKILL.md`，支持 Workspace 安装、授权和不可变版本快照。
+- 需求开发与 Bugfix 的 Workflow Skill。
+- 自动触发、Triage、队列、重试和中断恢复。
+- 通过 Codex、Claude Code、OpenCode 等已安装 CLI 执行 AI 任务。
+- 原型、Spec、开发计划、测试报告、Diff、Commit 和 PR 产物。
+- 企业微信作为首选外部确认渠道，邮件作为兜底渠道。
+- 对资源版本、Skill 版本、命令、审批和产物进行审计。
 
-### 3.2 Non-goals for the first implementation cycle
+### 3.2 第一轮实施不包含
 
-- Automatic pull request merging or production deployment.
-- Cross-Workspace resource access or sharing.
-- A general project-management suite with sprints, roadmaps, or portfolio planning.
-- An unrestricted autonomous agent developed by this product. The system orchestrates existing AI CLIs.
-- Replacing standard Agent Skills with a product-specific DSL.
-- Treating unreviewed chat output as trusted knowledge.
-- Guaranteed upstream compatibility after the OD fork diverges.
+- 自动合并 PR 或自动部署生产环境。
+- 跨 Workspace 读取或共享资源。
+- 迭代、路线图、项目组合等通用项目管理能力。
+- 自研一个全新的通用 Agent；产品只编排已有 AI CLI。
+- 使用产品私有 DSL 替代标准 Agent Skill。
+- 把未经审核的聊天内容直接当作可信知识。
+- 保证 Fork 后持续兼容 OD 上游。
 
-## 4. Product information architecture
+## 4. 产品信息架构
 
-The product presents Workspace as the top-level container:
+Workspace 是产品的顶层容器：
 
 ```text
 Workspace
-├── Overview
-├── Task management
-│   ├── Requirement tasks
-│   └── Bug tasks
-├── Execution history
-├── Resources
-│   ├── Code repositories
-│   └── Knowledge repositories
+├── 概览
+├── 任务管理
+│   ├── 需求任务
+│   └── Bug 任务
+├── 执行记录
+├── 资源
+│   ├── 代码仓库
+│   └── 知识库
 ├── Skills
-├── Workflows and automations
-└── Administration
-    ├── Members and permissions
-    ├── Enterprise WeChat and email
-    └── Credentials and policies
+├── Workflows 与自动化
+└── 管理
+    ├── 成员与权限
+    ├── 企业微信与邮件
+    └── 凭据与策略
 ```
 
-Task management uses one list and one search surface. Users filter by task type, state, owner, priority, labels, related resources, or "waiting for me." Opening a task enters its Task Studio.
+需求和 Bug 位于同一个任务列表和搜索入口。用户可按任务类型、状态、负责人、优先级、标签、关联资源以及“等待我处理”筛选。点击任意任务进入对应的 Task Studio。
 
 ### 4.1 Task Studio
 
-The Task Studio retains OD's core interaction model:
+Task Studio 保留 OD 的核心交互方式：
 
-- The original requirement or bug description is the first user message.
-- Every human response, including a response received through Enterprise WeChat or email, appears in the same conversation with source metadata.
-- Agent questions, stage progress, blocked reasons, and recovery events appear chronologically.
-- Prototype, specification, plan, test report, knowledge proposal, commit, and pull request artifacts render as openable cards.
-- A secondary artifact view lists every artifact and version while preserving a link back to its source message.
-- Background jobs remain implementation details. They do not create competing user-visible conversations.
+- 用户创建需求或 Bug 时提交的原始提示词是第一条用户消息。
+- 所有人工回复都进入同一会话；企业微信或邮件回复需要标记消息来源。
+- AI 的问题、阶段进度、阻塞原因和恢复记录按时间顺序展示。
+- 原型、Spec、计划、测试报告、知识提案、Commit 和 PR 以可打开的卡片展示。
+- 右侧产物区集中列出所有产物和版本，并能跳回产物对应的聊天消息。
+- 后台 Job 只是实现细节，不创建相互竞争的用户会话。
 
-## 5. Core domain model
+## 5. 核心领域模型
 
 ### 5.1 Workspace
 
-A Workspace owns members, roles, resource connections, Skills, workflows, automation rules, channel configuration, secrets, budgets, concurrency limits, and tasks. Every API operation is authorized against a Workspace before data access.
+Workspace 拥有成员、角色、资源连接、Skills、Workflows、自动化规则、渠道配置、密钥、预算、并发限制和任务。所有 API 操作必须先在 Workspace 范围内完成鉴权，再访问数据。
 
 ### 5.2 Task
 
-A Task is the unified work item. Shared fields include:
+Task 是统一工作项，共同字段包括：
 
-- ID, title, original prompt, type, priority, owner, reviewers, labels, and timestamps.
-- Canonical conversation ID.
-- Workflow Skill and current workflow stage.
-- Common execution state.
-- Resource bindings and Skill snapshots.
-- Current open Interaction, if any.
+- ID、标题、原始提示词、类型、优先级、负责人、评审人、标签和时间信息。
+- 唯一的主会话 ID。
+- Workflow Skill 与当前 Workflow Stage。
+- 通用执行状态。
+- Resource Binding 与 Skill Snapshot。
+- 当前待处理的 Interaction（如果存在）。
 
-Supported initial types are `requirement` and `bug`.
+第一期支持 `requirement` 和 `bug` 两种类型。
 
-Requirement-only fields include acceptance criteria, target user, prototype reviewer, and requested delivery date. Bug-only fields include severity, environment, reproduction steps, logs, and screenshots.
+需求特有字段包括验收标准、目标用户、原型确认人和期望交付时间。Bug 特有字段包括严重程度、环境、复现步骤、日志和截图。
 
-Common execution states are:
+Task 使用以下通用执行状态：
 
 ```text
 pending → queued → running → waiting_for_human → queued
@@ -117,117 +117,117 @@ pending → queued → running → waiting_for_human → queued
 running → pull_request_open → completed
 ```
 
-Workflow-specific stages remain separate from these common states. A requirement may be at `prototype_review` while its common state is `waiting_for_human`; a bug may be at `reproduction` while its common state is `running`.
+Workflow Stage 与通用执行状态分开保存。例如，需求可能处于 `prototype_review` Stage，同时通用状态为 `waiting_for_human`；Bug 可能处于 `reproduction` Stage，同时通用状态为 `running`。
 
-### 5.3 Run and Stage checkpoint
+### 5.3 Run 与 Stage Checkpoint
 
-A Run is one attempt to execute a Task stage. It records the Worker, AI CLI profile, model, timestamps, input snapshot, event stream, outputs, cost, and final classification. A successful stage creates a checkpoint. Recovery starts from the most recent successful checkpoint instead of replaying completed side effects.
+Run 表示执行一个 Task Stage 的一次尝试，记录 Worker、AI CLI 配置、模型、时间、输入快照、事件流、输出、成本和最终结果分类。Stage 成功后生成 Checkpoint。中断恢复时从最近成功的 Checkpoint 继续，避免重复执行已经完成的外部副作用。
 
 ### 5.4 Artifact
 
-An Artifact is a versioned output linked to its Task, source message, Run, Stage, Skill snapshot, and resource revisions. Artifact types include prototype, specification, development plan, test report, diff, pull request, and knowledge proposal.
+Artifact 是版本化产物，必须关联 Task、来源消息、Run、Stage、Skill Snapshot 和资源版本。Artifact 类型包括原型、Spec、开发计划、测试报告、Diff、PR 和知识变更提案。
 
 ### 5.5 Interaction
 
-An Interaction represents one unresolved question or approval request. It records:
+Interaction 表示一个尚未完成的问题或审批请求，保存：
 
-- Task, conversation, Stage, and Run IDs.
-- Prompt, response schema, allowed responders, expiry, and status.
-- Channel deliveries and provider message IDs.
-- The accepted answer, responder identity, channel, and timestamp.
+- Task、Conversation、Stage 和 Run ID。
+- 问题内容、回答 Schema、允许回答的人、过期时间和状态。
+- 各渠道的投递状态与服务商消息 ID。
+- 最终接受的回答、回答人、渠道和时间。
 
-Only the first valid answer atomically completes an Interaction.
+只有第一个合法回答能够以原子方式完成 Interaction。
 
 ### 5.6 Execution Job
 
-An Execution Job is a queue record for one Task stage attempt. Its idempotency key derives from Task, Stage, and input resource snapshot. A lease ensures that only one Worker executes the same stage at a time.
+Execution Job 是一次 Task Stage 执行的队列记录。幂等键由 Task、Stage 和输入资源快照共同生成。Job Lease 保证同一 Stage 在同一时间只能由一个 Worker 执行。
 
-## 6. Resources and Skills
+## 6. 资源与 Skill
 
-### 6.1 Resource model
+### 6.1 资源模型
 
-Code repositories and knowledge repositories are both Git-backed Workspace resources.
+代码仓库和知识库都是 Workspace 中的 Git 资源。
 
-A code repository stores provider, clone URL, default branch, credential reference, webhook status, and default access policy. A knowledge repository stores the same Git identity plus owners, content scope, index revision, and knowledge-write policy.
+代码仓库保存 Git 服务商、Clone URL、默认分支、凭据引用、Webhook 状态和默认访问策略。知识库保存相同的 Git 身份信息，并额外保存负责人、内容范围、索引版本和知识写入策略。
 
-A Task binds resources through immutable Resource Bindings:
+Task 通过不可变 Resource Binding 使用资源：
 
-- Resource ID and Commit SHA.
-- Role such as primary code, related code, or knowledge.
-- Access mode: `read-only`, `read-write`, or `propose-only`.
-- Worker mount path and derived index revision.
+- 资源 ID 与 Commit SHA。
+- 资源角色，例如主代码仓库、关联代码仓库或知识库。
+- 访问模式：`read-only`、`read-write` 或 `propose-only`。
+- Worker 中的挂载路径和衍生索引版本。
 
-A multi-repository task may change multiple repositories. Each writable repository receives its own task branch and pull request. Read-only related repositories are available for cross-service understanding but cannot be modified unless a policy-approved permission upgrade occurs.
+跨多个仓库的任务可以修改多个仓库。每个可写仓库分别创建任务分支和 PR。只读关联仓库可以帮助 AI 理解跨服务关系，但在通过 Policy Gate 完成权限升级之前不能被修改。
 
-### 6.2 Knowledge repository
+### 6.2 知识库
 
-A knowledge repository is an ordinary versioned directory, not a separate proprietary content store. It may contain product rules, API documentation, architecture decision records, runbooks, code conventions, glossaries, and incident retrospectives.
+知识库是普通的版本化目录，不是产品私有内容存储。它可以包含产品规则、API 文档、架构决策记录（ADR）、Runbook、代码规范、术语表和故障复盘。
 
-Full-text and vector indexes are derived per knowledge Commit and always filtered by Workspace and resource authorization. Search results must return file and revision citations. Indexes may be deleted and rebuilt without data loss.
+全文索引和向量索引按知识库 Commit 生成，并且必须经过 Workspace 和资源权限过滤。检索结果必须返回文件路径和版本引用。索引可以随时删除并重建，不会导致真实知识丢失。
 
-Task completion does not directly write trusted knowledge. The knowledge Skill extracts evidence-backed candidate rules, decisions, or retrospectives and creates a knowledge change proposal containing a diff, sources, and affected scope. An authorized reviewer merges the proposal. The merged Commit triggers index refresh and becomes available to future tasks.
+Task 完成后不能直接写入可信知识。knowledge Skill 根据任务证据提取规则、决策或复盘候选，并创建知识变更提案。提案必须包含 Diff、来源和影响范围。授权评审人合并提案后，新 Commit 触发索引刷新，后续任务才能使用这些新知识。
 
-### 6.3 Skill model
+### 6.3 Skill 模型
 
-The product retains the standard portable `SKILL.md` format. A Skill may include scripts, assets, references, and capability declarations. Workspace administrators install, upgrade, disable, and authorize Skills from built-in sources, a registry, an uploaded directory, or Git.
+产品保留标准、可移植的 `SKILL.md` 格式。Skill 可以包含 scripts、assets、references 和 capability 声明。Workspace 管理员可以从产品内置源、Registry、上传目录或 Git 安装、升级、禁用和授权 Skill。
 
-Workflow determines **when** work occurs. Skill determines **how** it occurs.
+Workflow 决定“什么时候做”，Skill 决定“具体怎么做”。
 
-The initial capability set includes:
+第一期 Skill 能力包括：
 
-- `repo`: checkout, branch, diff, commit, and pull request preparation.
-- `knowledge`: search, cite, propose changes, and refresh derived indexes.
-- `prototype`: use code and knowledge context to create and revise prototypes.
-- `coding`: implement, test, debug, and summarize source changes.
-- `delivery`: publish commits, create pull requests, and notify stakeholders.
-- `auto-development`: orchestrate the preceding Skills as a Workflow Skill.
-- `triage`: classify the Task, select a Workflow Skill, suggest resources, and assess risk.
+- `repo`：检出、分支、Diff、Commit 和 PR 准备。
+- `knowledge`：检索、来源引用、变更提案和索引刷新。
+- `prototype`：基于代码与知识上下文生成和修改原型。
+- `coding`：开发、测试、调试和变更总结。
+- `delivery`：提交 Commit、创建 PR 和通知相关人员。
+- `auto-development`：作为 Workflow Skill 编排以上 Skills。
+- `triage`：判断任务类型、选择 Workflow Skill、建议资源并评估风险。
 
-Each Run stores an immutable Skill snapshot. Skill upgrades do not alter historical Tasks. Capabilities such as shell execution, network access, Git writes, and connector access are explicitly declared and authorized by Workspace policy.
+每个 Run 保存不可变 Skill Snapshot。Skill 升级不能改变历史 Task。Shell、网络、Git 写入和 Connector 等能力必须显式声明，并由 Workspace Policy 授权。
 
-## 7. Architecture
+## 7. 系统架构
 
-The OD fork evolves into two logical planes within one product codebase.
+OD Fork 在同一个产品代码库中演进为两个逻辑平面。
 
-### 7.1 SaaS control plane
+### 7.1 SaaS 控制面
 
-The control plane contains:
+控制面包含：
 
-- Web application and Task Studio.
-- Authentication, Workspace membership, and authorization.
-- Task, conversation, artifact, workflow, Interaction, and automation APIs.
-- PostgreSQL for transactional state.
-- Object storage for attachments, prototypes, logs, and reports.
-- A durable job queue and scheduler.
-- A secret store for Git, model, and channel credentials.
-- Git provider, Enterprise WeChat, and email adapters.
+- Web 应用与 Task Studio。
+- 登录、Workspace 成员与权限系统。
+- Task、Conversation、Artifact、Workflow、Interaction 和 Automation API。
+- 使用 PostgreSQL 保存事务状态。
+- 使用对象存储保存附件、原型、日志和报告。
+- 持久化任务队列与调度器。
+- Git、模型和渠道凭据的密钥存储。
+- Git 服务商、企业微信和邮件 Adapter。
 
-The control plane never executes customer code.
+控制面不能执行客户代码。
 
-### 7.2 Execution plane
+### 7.2 执行面
 
-The execution plane contains a Worker pool. A Worker claims a leased Job, creates an isolated temporary environment, checks out only the authorized resource revisions, resolves immutable Skill snapshots, injects short-lived credentials, invokes the selected AI CLI, and streams normalized events back to the control plane.
+执行面由 Worker Pool 组成。Worker 获得带 Lease 的 Job 后，创建隔离的临时执行环境，只检出已经授权的资源版本，解析不可变 Skill Snapshot，注入短期凭据，调用选定的 AI CLI，并把标准化事件持续回传控制面。
 
-The OD daemon's CLI discovery, launch, stream parsing, prompt construction, Skill handling, question-form protocol, and artifact protocol provide the starting implementation. Local SQLite, Electron, loopback trust, local folder picker, and local data-root assumptions are replaced rather than exposed as SaaS contracts.
+实现时以 OD daemon 的 CLI 发现、启动、流解析、Prompt 构造、Skill、question-form 和 Artifact 协议为基础。OD 原有的本地 SQLite、Electron、Loopback 信任、本地文件夹选择器和本地数据目录假设需要被替换，不能直接作为 SaaS Contract 暴露。
 
-Worker files are disposable. Durable business state remains in the control plane.
+Worker 文件是一次性的；持久化业务状态只能保存在控制面。
 
-## 8. Primary flows
+## 8. 核心流程
 
-### 8.1 Automatic task start
+### 8.1 自动启动 Task
 
-1. A user creates a Task with an original prompt and Task type.
-2. The creation event evaluates Workspace automation rules.
-3. Deterministic checks verify state, labels, time window, concurrency, budget, credentials, and disabled-task markers.
-4. The triage Skill selects a Workflow Skill, suggests resource bindings, and classifies risk.
-5. The Policy Gate chooses one result:
-   - auto-start;
-   - ask for missing information or approval;
-   - block with a visible reason.
-6. An eligible stage creates an idempotent Execution Job.
-7. A periodic scanner finds eligible-but-unstarted, stuck, or safely retryable Tasks. It is a recovery mechanism, not the primary trigger.
+1. 用户创建 Task，提交原始提示词和 Task 类型。
+2. Task 创建事件触发 Workspace Automation Rule。
+3. 确定性规则检查状态、标签、执行时间、并发、预算、凭据以及禁用 AI 的标记。
+4. triage Skill 选择 Workflow Skill、建议 Resource Binding 并判断风险。
+5. Policy Gate 从以下结果中选择一个：
+   - 自动开始；
+   - 因缺少信息或权限而先询问用户；
+   - 阻塞并显示明确原因。
+6. 符合条件的 Stage 创建幂等 Execution Job。
+7. 周期扫描器查找“符合条件但未启动”、卡住或可安全重试的 Task。周期扫描是恢复机制，不是主要触发方式。
 
-### 8.2 Requirement workflow
+### 8.2 需求 Workflow
 
 ```text
 intake → clarification → prototype → prototype_review
@@ -235,147 +235,147 @@ intake → clarification → prototype → prototype_review
        → validation → pull_request → completed
 ```
 
-Prototype approval is a mandatory human gate before specification and development.
+原型必须经过人工确认，才能进入 Spec 和开发阶段。
 
-### 8.3 Bug workflow
+### 8.3 Bug Workflow
 
 ```text
 intake → reproduce → red_test → fix_plan → implementation
        → validation → pull_request → completed
 ```
 
-The workflow asks for human input when reproduction evidence is missing, the intended behavior is ambiguous, or permissions must be upgraded. UI-affecting bugs may insert an optional prototype review stage.
+缺少复现证据、目标行为不清楚或需要提升权限时，Workflow 必须请求人工输入。影响 UI 的 Bug 可以按需插入原型确认 Stage。
 
-### 8.4 External approval
+### 8.4 外部确认
 
-1. A Stage creates an Interaction.
-2. Channel adapters deliver the same Interaction to the Task Studio, Enterprise WeChat, and optionally email.
-3. Enterprise WeChat actions use signed tokens. Email uses a unique reply address or signed action link.
-4. Inbound requests are signature-verified, mapped to a Workspace identity, authorized against allowed responders, and deduplicated.
-5. The first valid response atomically completes the Interaction.
-6. The response becomes a user message in the canonical Task conversation with channel metadata.
-7. The blocked Stage is re-queued and resumes from its checkpoint.
+1. Stage 创建 Interaction。
+2. Channel Adapter 把同一个 Interaction 投递到 Task Studio、企业微信和可选的邮件渠道。
+3. 企业微信操作携带签名 Token；邮件使用唯一回复地址或签名操作链接。
+4. 入站请求依次完成验签、Workspace 身份映射、回答权限检查和去重。
+5. 第一个合法回答以原子方式完成 Interaction。
+6. 回答以带渠道元数据的用户消息写入 Task 主会话。
+7. 被阻塞的 Stage 重新入队，并从 Checkpoint 继续。
 
-A free-text group message such as "可以" is never guessed into a Task. It is accepted only when it replies to a known bot message, carries an Interaction token, uses a unique reply route, or explicitly names a Task ID. Otherwise, the bot offers a list of pending Interactions.
+群聊中单独发送“可以”不能被系统猜测为某个 Task 的回答。只有回复指定机器人消息、携带 Interaction Token、使用唯一回复入口或明确包含 Task ID 时才受理；否则机器人应返回待处理 Interaction 列表供用户选择。
 
-## 9. Automation policy
+## 9. 自动化策略
 
-Workspace automation rules configure:
+Workspace Automation Rule 可以配置：
 
-- Eligible Task types, labels, priorities, and states.
-- Immediate or scheduled execution windows.
-- Maximum concurrent Tasks and per-Task time/cost budgets.
-- Allowed AI CLI profiles and models.
-- Automatically granted capabilities.
-- Mandatory approval gates.
-- Prohibited actions.
+- 可以自动执行的 Task 类型、标签、优先级和状态。
+- 立即执行或定时执行窗口。
+- Workspace 最大并发 Task 数和单 Task 时间/成本预算。
+- 允许使用的 AI CLI 配置与模型。
+- 可以自动授权的 Capability。
+- 必须人工审批的 Gate。
+- 明确禁止的动作。
 
-The initial prohibited actions are pull request merge, production deployment, cross-Workspace reads, and use of undeclared credentials.
+第一期禁止自动合并 PR、部署生产环境、跨 Workspace 读取资源以及使用未声明凭据。
 
-## 10. Security and isolation
+## 10. 安全与隔离
 
-- Every control-plane query and mutation is scoped and authorized by Workspace.
-- Each Task stage runs in an isolated disposable environment.
-- Workers receive only required resources and short-lived secrets.
-- Network egress is restricted by policy to required Git, package, model, and connector endpoints.
-- Repository write access is granted per Resource Binding, not inherited from broad Workspace access.
-- Skill capabilities are checked before Worker launch and enforced by mounts, credentials, and network policy.
-- The audit trail records Skill and resource snapshots, commands, approvals, artifacts, commits, and external channel events.
-- AI cannot merge pull requests, deploy to production, or silently promote knowledge.
+- 控制面的所有查询和修改都必须按 Workspace 鉴权。
+- 每个 Task Stage 在隔离且可销毁的临时环境中执行。
+- Worker 只能获得当前任务所需资源和短期凭据。
+- 网络出口按策略限制到需要访问的 Git、包管理、模型和 Connector 地址。
+- Git 写权限按 Resource Binding 授权，不能继承过大的 Workspace 通用权限。
+- Worker 启动前检查 Skill Capability，并通过挂载、凭据和网络策略落实限制。
+- 审计记录包含 Skill Snapshot、Resource Snapshot、命令、审批、产物、Commit 和外部渠道事件。
+- AI 不能自动合并 PR、操作生产环境或直接把未经审核的内容提升为可信知识。
 
-## 11. Failure handling
+## 11. 失败处理
 
-- Stage checkpoints make execution resumable.
-- Transient infrastructure failures use bounded exponential-backoff retries.
-- Deterministic failures such as missing information, failed tests, denied capability, or invalid credentials transition the Task to `blocked` with a visible explanation.
-- Queue redelivery is safe because Jobs use idempotency keys and leases.
-- Cancellation terminates the Worker, revokes temporary credentials, releases leases, and records a terminal event.
-- Multi-repository changes remain on separate task branches. Validation failure prevents a ready pull request; policy may allow a clearly marked draft pull request for inspection.
-- Enterprise WeChat delivery failure does not block the Task Studio. The notification adapter retries and may fall back to email.
-- Duplicate or late Interaction replies return the existing accepted result and never resume the Task twice.
+- Stage Checkpoint 让任务具备断点恢复能力。
+- 临时基础设施故障使用有次数上限的指数退避重试。
+- 缺少信息、测试失败、Capability 被拒绝或凭据无效等确定性失败，将 Task 转为 `blocked` 并显示原因。
+- Job 使用幂等键和 Lease，因此队列重复投递不会造成重复执行。
+- 取消任务时必须终止 Worker、撤销临时凭据、释放 Lease 并记录终止事件。
+- 多仓库修改分别保留在各自任务分支。验证失败时不能创建正式 PR；策略可以允许创建明确标记的 Draft PR 供人工检查。
+- 企业微信投递失败不能阻塞 Task Studio。通知 Adapter 可以重试并回退到邮件。
+- 重复或迟到的 Interaction 回复返回已经接受的结果，不能重复恢复 Task。
 
-## 12. Validation strategy
+## 12. 验证策略
 
-### 12.1 Unit tests
+### 12.1 单元测试
 
-- Task and Workflow state transitions.
-- Policy evaluation, resource authorization, and capability gates.
-- Job idempotency, leases, retry classification, and checkpoints.
-- Interaction validation, identity mapping, deduplication, and expiry.
-- Skill snapshot resolution and Resource Binding construction.
+- Task 与 Workflow 状态流转。
+- Policy、资源权限和 Capability Gate。
+- Job 幂等、Lease、重试分类和 Checkpoint。
+- Interaction 验证、身份映射、去重和过期处理。
+- Skill Snapshot 解析与 Resource Binding 构造。
 
-### 12.2 Integration tests
+### 12.2 集成测试
 
-- Use OD's mock CLI approach to replay deterministic Agent event streams.
-- Verify Git checkout, branch, diff, commit, and multi-repository behavior against fixtures.
-- Verify knowledge indexing, citations, proposals, merge events, and index refresh.
-- Verify Enterprise WeChat and email adapters with signed callback fixtures.
-- Verify artifact storage and canonical chat event ordering.
+- 使用 OD 的 Mock CLI 方式回放确定性的 Agent 事件流。
+- 使用测试仓库验证 Git 检出、分支、Diff、Commit 和多仓库行为。
+- 验证知识索引、来源引用、变更提案、合并事件和索引刷新。
+- 使用签名回调 Fixture 验证企业微信与邮件 Adapter。
+- 验证 Artifact 存储和主聊天事件顺序。
 
-### 12.3 End-to-end and security tests
+### 12.3 端到端与安全测试
 
-- Requirement: prompt → clarification → prototype approval → specification → implementation → pull request.
-- Bug: report → reproduction → red test → fix → validation → pull request.
-- Simultaneous Tasks with replies arriving through different channels.
-- Worker crash and checkpoint recovery without duplicated messages or pull requests.
-- Cross-Workspace attempts to read repositories, knowledge, artifacts, logs, or secrets must fail.
-- Queue redelivery, duplicate webhooks, expired Interactions, and channel outages.
+- 需求：Prompt → 澄清 → 原型确认 → Spec → 开发 → PR。
+- Bug：报告 → 复现 → 红色测试 → 修复 → 验证 → PR。
+- 多个 Task 同时等待，并通过不同渠道收到回答。
+- Worker 崩溃后从 Checkpoint 恢复，不重复发送消息或创建 PR。
+- 跨 Workspace 读取代码、知识、Artifact、日志或凭据必须失败。
+- 队列重投、重复 Webhook、Interaction 过期和渠道故障。
 
-## 13. Delivery decomposition
+## 13. 交付拆分
 
-The full product is too large for one implementation plan. Deliver it through five ordered milestones, each with its own specification, implementation plan, and acceptance tests.
+完整产品范围过大，不能只写一份实施计划。应拆成五个顺序执行的里程碑，每个里程碑分别编写 Spec、实施计划和验收测试。
 
-### Milestone 1: SaaS foundation and Task Studio
+### 里程碑 1：SaaS 基础与 Task Studio
 
-- Establish the independent OD fork and product identity.
-- Add authentication and Workspace membership.
-- Replace local project persistence with PostgreSQL-backed Tasks, messages, and artifacts.
-- Implement unified Task management and the canonical Task Studio.
-- Support manual task creation and manual stage execution.
+- 建立独立 OD Fork 与产品身份。
+- 增加登录与 Workspace 成员系统。
+- 使用 PostgreSQL 保存 Task、消息和 Artifact，替换本地 Project 持久化。
+- 实现统一任务管理与主 Task Studio。
+- 支持人工创建 Task 和人工启动 Stage。
 
-### Milestone 2: Resources, Skills, and Worker execution
+### 里程碑 2：资源、Skill 与 Worker 执行
 
-- Add Git code and knowledge resources.
-- Implement Resource Bindings and immutable snapshots.
-- Retain and govern standard Skills.
-- Split disposable Worker execution from the control plane.
-- Run one manually selected Workflow Skill through an AI CLI.
+- 增加 Git 代码仓库和 Git 知识库资源。
+- 实现 Resource Binding 与不可变 Snapshot。
+- 保留和治理标准 Skill。
+- 将可销毁 Worker 执行从控制面分离。
+- 使用 AI CLI 手动运行一个选定的 Workflow Skill。
 
-### Milestone 3: Workflow automation
+### 里程碑 3：Workflow 自动化
 
-- Implement common Task states, Workflow stages, checkpoints, Jobs, leases, and retries.
-- Add requirement and bug Workflow Skills.
-- Add automation rules, triage, Policy Gate, immediate triggers, and recovery scanning.
+- 实现通用 Task 状态、Workflow Stage、Checkpoint、Job、Lease 和重试。
+- 增加需求与 Bug Workflow Skill。
+- 增加 Automation Rule、Triage、Policy Gate、即时触发和周期恢复扫描。
 
-### Milestone 4: External interactions
+### 里程碑 4：外部 Interaction
 
-- Implement persistent Interactions.
-- Add Enterprise WeChat delivery and callbacks.
-- Add email fallback.
-- Resume a waiting Stage from an externally supplied answer.
+- 实现持久化 Interaction。
+- 增加企业微信投递与回调。
+- 增加邮件兜底。
+- 使用外部回答恢复处于等待状态的 Stage。
 
-### Milestone 5: Delivery and knowledge growth
+### 里程碑 5：交付与知识成长
 
-- Add multi-repository branches, validation, commits, and pull requests.
-- Add evidence-backed knowledge proposals and reviewer merge flow.
-- Complete auditing, budgets, security tests, and failure-injection coverage.
+- 增加多仓库分支、验证、Commit 和 PR。
+- 增加基于证据的知识变更提案和人工合并流程。
+- 完成审计、预算、安全测试和故障注入测试。
 
-## 14. OD fork and licensing
+## 14. OD Fork 与许可证
 
-The repository is Apache-2.0 licensed. The fork must preserve the root license and applicable copyright notices, mark modified files where required, and retain the separate licenses of bundled Skills, templates, and vendored assets. The product should inventory third-party content before redistribution.
+OD 仓库使用 Apache-2.0 许可证。Fork 必须保留根许可证和适用的版权声明，按许可证要求标记修改，并保留内置 Skill、模板和 Vendor 资产各自的独立许可证。对外分发前应完成第三方内容许可证清单。
 
-The fork is the sole product codebase. It does not call an externally deployed OD service and does not maintain a second application that embeds fragments of OD. Upstream changes may be evaluated and manually ported, but upstream compatibility is not an architectural requirement.
+Fork 是唯一产品代码库。它不调用外部部署的 OD 服务，也不维护另一个嵌入 OD 片段的应用。可以评估并手动移植 OD 上游变更，但上游兼容不是架构目标。
 
-## 15. Accepted decisions
+## 15. 已确认决策
 
-- The product is a public SaaS.
-- It is an independent, diverging fork of OD rather than a composed system.
-- Workspace is the resource, permission, Skill, workflow, automation, and task boundary.
-- Requirements and bugs share one Task management surface and engine.
-- One Task has one canonical chat timeline.
-- Code repositories and knowledge bases are Git-backed Workspace resources.
-- Skills mediate how workflows use resources and remain standard, portable `SKILL.md` packages.
-- New Tasks trigger immediately after deterministic rule checks; periodic scanning provides recovery.
-- Enterprise WeChat and email answers resolve through explicit Interactions.
-- Human review is required before prototype approval, irreversible Git actions, and knowledge promotion.
-- The implementation is decomposed into five milestones.
+- 产品形态是公网 SaaS。
+- 整体 Fork OD 并独立演进，不采用拼接方案。
+- Workspace 是资源、权限、Skill、Workflow、Automation 和 Task 的边界。
+- 需求和 Bug 共用一个 Task 管理入口和执行引擎。
+- 一个 Task 只有一条主聊天时间线。
+- 代码仓库和知识库都是 Workspace 中的 Git 资源。
+- Skill 承接 Workflow 与资源，并继续使用标准、可移植的 `SKILL.md`。
+- 新 Task 通过确定性规则检查后立即触发；周期扫描用于恢复。
+- 企业微信和邮件回答通过明确的 Interaction 关联任务。
+- 原型确认、不可逆 Git 操作和知识提升必须经过人工审核。
+- 实施拆成五个里程碑。
