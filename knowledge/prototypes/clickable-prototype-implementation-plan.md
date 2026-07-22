@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js 16 App Router、React 18、TypeScript 5.9、CSS Modules、`@open-design/components`、Vitest 4、Testing Library。
 
-> **执行门禁：** 本计划当前仅为草案。必须先完成并确认 `specs/current/autonomous-development-saas/knowledge/` 中的 Knowledge 基线，再根据最新 Knowledge 校准本计划。`progress/tasks.md` 的 Gate K 未通过前，不得执行下方任何代码任务。
+> **执行门禁：** 本计划当前仅为草案。必须先完成并确认仓库根目录 `knowledge/` 中的 Knowledge 基线，再根据最新 Knowledge 校准本计划。`knowledge/progress/tasks.md` 的 Gate K 未通过前，不得执行下方任何代码任务。
 
 ## Global Constraints
 

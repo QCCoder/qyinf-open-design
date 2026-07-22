@@ -22,6 +22,6 @@ Bug 相关知识统一进入 `bugs/`，不另建一套任务系统。
 
 ## 与完整设计文档的关系
 
-- [完整产品设计](../../../../docs/superpowers/specs/2026-07-22-autonomous-development-saas-design.md)保存详细论证和系统设计。
+- [完整产品设计](design/product-design.md)保存详细论证和系统设计。
 - 本目录保存执行时最常用的稳定结论，避免每次都重新读取整段历史聊天。
-- 在独立产品 Fork 正式建立后，本目录结构应迁移为 Workspace 的 Git Knowledge 根目录；当前先放在 `specs/current/`，避免把规划资料误当成 OD 运行时数据。
+- 本目录就是当前产品的 Knowledge 根目录；后续设计、需求、原型和进度资料都在这里持续维护。

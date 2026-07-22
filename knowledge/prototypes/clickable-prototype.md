@@ -2,7 +2,7 @@
 
 - 状态：范围草案，等待 Knowledge 基线确认后实施
 - 更新时间：2026-07-22
-- 来源：[可点击原型实施计划](../../../../../docs/superpowers/plans/2026-07-22-auto-development-clickable-prototype.md)
+- 来源：[可点击原型实施计划](clickable-prototype-implementation-plan.md)
 
 ## 验证目标
 

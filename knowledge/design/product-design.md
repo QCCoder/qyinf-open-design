@@ -371,7 +371,7 @@ Workspace Automation Rule 可以配置：
 
 ### 里程碑 0：Knowledge 基线与可点击原型
 
-- 在 `specs/current/autonomous-development-saas/knowledge/` 固化设计、需求、Bug、原型和进度上下文。
+- 在仓库根目录 `knowledge/` 固化设计、需求、Bug、原型和进度上下文。
 - 由 `progress/tasks.md` 维护可领取任务与阶段 Gate，避免依赖超长聊天恢复上下文。
 - Knowledge 获得产品负责人确认前，不开始原型编码。
 - 先通过隔离的可点击原型验证 Workspace、统一任务、Task Studio、资源、Knowledge、Skill 和自动触发的信息架构。
