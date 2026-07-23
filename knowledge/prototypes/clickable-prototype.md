@@ -1,6 +1,6 @@
 # 第一版可点击原型范围
 
-- 状态：范围草案，等待 Knowledge 基线确认后实施
+- 状态：范围草案，等待完整系统设计统一审核后实施
 - 更新时间：2026-07-23
 - 来源：产品讨论与完整产品设计
 
@@ -13,7 +13,7 @@
 1. Workspace 概览：任务、代码仓库、Knowledge、Skills 和自动化入口。
 2. 统一任务列表：需求与 Bug 在一起，通过类型和状态区分。
 3. 新建任务：输入原始提示词并选择需求或 Bug。
-4. Task Studio：主聊天、Stage、资源绑定和 Artifact 列表。
+4. Task Studio：保留 OD Project 的主聊天和文件工作区，并增加 Stage、资源绑定和 Artifact 列表。
 5. Artifact 预览：打开原型、Spec 或报告，并可执行原型确认。
 6. 资源与 Knowledge：展示多个代码仓库及标准 Knowledge 目录。
 7. Skills：展示 Workflow Skill 与资源能力的关系。
@@ -25,6 +25,7 @@
 创建需求或 Bug
 → 进入统一任务列表
 → 打开 Task Studio
+→ 使用 OD Chat 和 File Workspace
 → 查看主聊天中的原型 Artifact
 → 打开并确认原型
 → 同一聊天追加“生成 Spec 与开发计划”的记录
@@ -36,6 +37,8 @@
 - 不调用真实 AI、Git、Knowledge 索引、企业微信、邮件或 Daemon API。
 - 不进入生产导航，不构成可发布产品功能。
 - 所有关键文案使用中文。
+- 独立路由不进入生产导航，并设置 noindex。
+- 720px 宽度下无水平溢出，键盘仍可完成关键操作。
 - Knowledge 基线未确认前，不开始编写原型代码。
 
 ## 体验后需要回答的问题

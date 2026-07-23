@@ -1,6 +1,6 @@
 # AI 自动开发 SaaS 设计方案
 
-**日期：** 2026-07-22
+**日期：** 2026-07-23
 
 **状态：** 已在产品设计讨论中确认
 
@@ -10,7 +10,7 @@
 
 建设一个公网 SaaS 产品，把用户最初提交的需求或 Bug 转换为可管理、可追踪的 AI 开发任务。每个任务以用户的原始提示词开始，澄清沟通、原型确认、调试、开发进度、产物、测试、Commit 和 PR 全部保存在同一条主聊天时间线中。
 
-本产品是 Open Design（以下简称 OD）的独立 Fork，不采用“独立系统拼接 OD 服务”的方式。产品保留 OD 的 Studio 交互、可移植 Skill、产物预览、问题表单和调用本地 AI CLI 的方式；同时把 OD 的本地单用户架构改造成具备 Workspace 隔离、多租户控制面、持久化工作流、队列化执行、Git 资源管理和外部审批渠道的 SaaS 架构。
+本产品是 Open Design（以下简称 OD）的独立 Fork，不采用“独立系统拼接 OD 服务”的方式。产品保留 OD 的创建 Project、Web 聊天、文件工作区、产物预览、问题表单、可移植 Skill 和调用本地 AI CLI 的方式；同时把 OD 的本地单用户架构改造成具备 Workspace 隔离、多租户控制面、持久化工作流、队列化执行、Git 资源管理和外部审批渠道的 SaaS 架构。
 
 ## 2. 产品原则
 
@@ -79,10 +79,12 @@ Workspace
 
 Task Studio 保留 OD 的核心交互方式：
 
+- 一个 Task 默认创建并绑定一个 OD Project；Task 管理业务流程，Project 承载聊天和文件工作区。
 - 用户创建需求或 Bug 时提交的原始提示词是第一条用户消息。
 - 所有人工回复都进入同一会话；企业微信或邮件回复需要标记消息来源。
 - AI 的问题、阶段进度、阻塞原因和恢复记录按时间顺序展示。
 - 原型、Spec、计划、测试报告、知识提案、Commit 和 PR 以可打开的卡片展示。
+- OD Project 的文件树、文件查看、Artifact 预览和生成文件能力继续保留。
 - 右侧产物区集中列出所有产物和版本，并能跳回产物对应的聊天消息。
 - 后台 Job 只是实现细节，不创建相互竞争的用户会话。
 
@@ -97,7 +99,7 @@ Workspace 拥有成员、角色、资源连接、Skills、Workflows、自动化�
 Task 是统一工作项，共同字段包括：
 
 - ID、标题、原始提示词、类型、优先级、负责人、评审人、标签和时间信息。
-- 唯一的主会话 ID。
+- 唯一的 Project ID 与主 Conversation ID。
 - Workflow Skill 与当前 Workflow Stage。
 - 通用执行状态。
 - Resource Binding 与 Skill Snapshot。
@@ -110,14 +112,15 @@ Task 是统一工作项，共同字段包括：
 Task 使用以下通用执行状态：
 
 ```text
-pending → queued → running → waiting_for_human → queued
-                         ↘ blocked
-                         ↘ failed
-                         ↘ cancelled
-running → pull_request_open → completed
+open → triaging → in_progress
+                  ↘ waiting_input → in_progress
+                  ↘ waiting_approval → in_progress
+                  ↘ blocked
+                  ↘ cancelled
+in_progress → completed
 ```
 
-Workflow Stage 与通用执行状态分开保存。例如，需求可能处于 `prototype_review` Stage，同时通用状态为 `waiting_for_human`；Bug 可能处于 `reproduction` Stage，同时通用状态为 `running`。
+一次执行失败属于 Stage、Run 或 Job；只有无法自动或人工恢复时，Task 才进入 `blocked`。Workflow Stage 与通用执行状态分开保存。例如，需求可能处于 `prototype_review` Stage，同时通用状态为 `waiting_approval`；Bug 可能处于 `reproduction` Stage，同时通用状态为 `in_progress`。
 
 ### 5.3 Run 与 Stage Checkpoint
 
@@ -239,7 +242,7 @@ OD Fork 在同一个产品代码库中演进为两个逻辑平面。
 
 - Web 应用与 Task Studio。
 - 登录、Workspace 成员与权限系统。
-- Task、Conversation、Artifact、Workflow、Interaction 和 Automation API。
+- Task、Project、Conversation、Project File、Artifact、Workflow、Interaction 和 Automation API。
 - 使用 PostgreSQL 保存事务状态。
 - 使用对象存储保存附件、原型、日志和报告。
 - 持久化任务队列与调度器。
@@ -254,7 +257,7 @@ OD Fork 在同一个产品代码库中演进为两个逻辑平面。
 
 实现时以 OD daemon 的 CLI 发现、启动、流解析、Prompt 构造、Skill、question-form 和 Artifact 协议为基础。OD 原有的本地 SQLite、Electron、Loopback 信任、本地文件夹选择器和本地数据目录假设需要被替换，不能直接作为 SaaS Contract 暴露。
 
-Worker 文件是一次性的；持久化业务状态只能保存在控制面。
+Worker 文件是一次性的；Project 中需要长期查看的文件、Artifact 和日志必须同步到控制面存储。
 
 ## 8. 核心流程
 
@@ -274,9 +277,10 @@ Worker 文件是一次性的；持久化业务状态只能保存在控制面。
 ### 8.2 需求 Workflow
 
 ```text
-intake → clarification → prototype → prototype_review
-       → specification → development_plan → implementation
-       → validation → pull_request → completed
+triage → clarification → prototype → prototype_approval
+       → specification → planning → plan_approval
+       → implementation → verification → delivery
+       → knowledge_proposal → completed
 ```
 
 原型必须经过人工确认，才能进入 Spec 和开发阶段。
@@ -284,8 +288,9 @@ intake → clarification → prototype → prototype_review
 ### 8.3 Bug Workflow
 
 ```text
-intake → reproduce → red_test → fix_plan → implementation
-       → validation → pull_request → completed
+triage → reproduction → failing_test → diagnosis
+       → fix → verification → delivery
+       → knowledge_proposal → completed
 ```
 
 缺少复现证据、目标行为不清楚或需要提升权限时，Workflow 必须请求人工输入。影响 UI 的 Bug 可以按需插入原型确认 Stage。
@@ -381,7 +386,7 @@ Workspace Automation Rule 可以配置：
 
 - 建立独立 OD Fork 与产品身份。
 - 增加登录与 Workspace 成员系统。
-- 使用 PostgreSQL 保存 Task、消息和 Artifact，替换本地 Project 持久化。
+- 使用 PostgreSQL 与对象存储迁移 Project、Conversation、Project File、Task 和 Artifact 的持久化，同时保留 OD Project 的用户体验。
 - 实现统一任务管理与主 Task Studio。
 - 支持人工创建 Task 和人工启动 Stage。
 
@@ -425,6 +430,7 @@ Fork 是唯一产品代码库。它不调用外部部署的 OD 服务，也不�
 - Workspace 是资源、权限、Skill、Workflow、Automation 和 Task 的边界。
 - 需求和 Bug 共用一个 Task 管理入口和执行引擎。
 - 一个 Task 只有一条主聊天时间线。
+- 一个新 Task 默认绑定一个 OD Project；Task 管理流程，Project 保留聊天、文件树和 Artifact 工作区。
 - 代码仓库和知识库都是 Workspace 中的 Git 资源。
 - 知识库使用 `design`、`requirements`、`bugs`、`prototypes` 和 `progress` 标准目录，并由 knowledge Skill 通过审核提案维护。
 - Skill 承接 Workflow 与资源，并继续使用标准、可移植的 `SKILL.md`。

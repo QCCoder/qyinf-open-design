@@ -4,7 +4,7 @@
 
 ## 阅读顺序
 
-1. `design/overview.md`：理解产品边界和核心模型。
+1. `design/00-index.md`：按依赖顺序阅读完整系统设计。
 2. `requirements/product-requirements.md`：理解首期需求与验收标准。
 3. `prototypes/clickable-prototype.md`：理解第一版可点击原型要验证什么。
 4. `progress/status.md`：确认当前处于哪个阶段。
@@ -20,10 +20,11 @@ Bug 相关知识统一进入 `bugs/`，不另建一套任务系统。
 - 详细实施 Plan 不提前批量编写；任务开始时由当前聊天读取最新 Knowledge 和代码后生成，确认后保存到 `progress/plans/`。
 - Plan 执行完成后记录实际结果和计划偏差，不能只保留在聊天记录中。
 - `progress/` 是可读进度快照，不替代未来产品中的 Task、Run、Message 和 Artifact 运行时数据。
-- 当前阶段禁止直接开始应用代码：只有 `K-002 Knowledge 基线确认` 完成后，才能领取 `P-001`。
+- 当前阶段禁止直接开始应用代码：只有 `progress/tasks.md` 的 Gate K 完成后，才能领取 `P-001`。
 
 ## 与完整设计文档的关系
 
-- [完整产品设计](design/product-design.md)保存详细论证和系统设计。
+- [系统设计索引](design/00-index.md)组织完整系统设计和阅读依赖。
+- [完整产品设计](design/01-product-design.md)保存产品范围、原则和已确认决策。
 - 本目录保存执行时最常用的稳定结论，避免每次都重新读取整段历史聊天。
 - 本目录就是当前产品的 Knowledge 根目录；后续设计、需求、原型和进度资料都在这里持续维护。
