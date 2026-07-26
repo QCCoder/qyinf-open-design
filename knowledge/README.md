@@ -1,30 +1,50 @@
 # AI 自动开发 SaaS Knowledge
 
-本目录用于保存已经确认、能够跨任务复用的产品上下文。它的首要目标是：即使聊天记录被压缩、执行任务更换或 AI 运行中断，后续参与者仍能从这里恢复产品目标、约束、当前进度和下一步。
+- 状态：书面规格审核稿
+- 更新时间：2026-07-26
+- 适用范围：AI 自动开发公网 SaaS
+
+本目录是产品设计、需求、原型范围和执行进度的 Knowledge 根目录。它使后续参与者能从已确认文档恢复产品目标、边界、决策和验证证据，而不依赖易失的聊天上下文。
 
 ## 阅读顺序
 
-1. `design/00-index.md`：按依赖顺序阅读完整系统设计。
-2. `requirements/product-requirements.md`：理解首期需求与验收标准。
-3. `prototypes/clickable-prototype.md`：理解第一版可点击原型要验证什么。
-4. `progress/status.md`：确认当前处于哪个阶段。
-5. `progress/tasks.md`：只从这里领取下一项任务。
+| 顺序 | 文档 | 负责回答 |
+|---|---|---|
+| 01 | [01-product-design.md](01-product-design.md) | 核心产品实体、关系、边界和完成定义是什么 |
+| 02 | [02-system-architecture.md](02-system-architecture.md) | 控制面、执行面和服务边界如何细化 |
+| 03 | [03-domain-model.md](03-domain-model.md) | 数据模型、不变量和状态持久化如何细化 |
+| 04 | [04-data-storage.md](04-data-storage.md) | 数据、对象和索引如何保存 |
+| 05 | [05-api-and-events.md](05-api-and-events.md) | Web、`od` CLI、执行面和外部系统如何通信 |
+| 06 | [06-worker-and-ai-cli.md](06-worker-and-ai-cli.md) | Worker 如何安全调用 AI CLI |
+| 07 | [07-skills-and-workflows.md](07-skills-and-workflows.md) | Skill、资源、Policy 和后台执行如何协作 |
+| 08 | [08-knowledge-system.md](08-knowledge-system.md) | Knowledge、Citation 和 Proposal 审核如何运行 |
+| 09 | [09-automation-and-interactions.md](09-automation-and-interactions.md) | 自动化和外部交互如何支持 Task |
+| 10 | [10-security-and-deployment.md](10-security-and-deployment.md) | 隔离、凭据和部署安全如何细化 |
+| 11 | [11-ui-and-prototype.md](11-ui-and-prototype.md) | 用户界面与原型如何呈现产品模型 |
+| 12 | [12-verification-and-migration.md](12-verification-and-migration.md) | 迁移、验证和发布如何证明产品要求 |
 
-Bug 相关知识统一进入 `bugs/`，不另建一套任务系统。
+执行任务时读取与任务相关的文档；`01-product-design.md` 始终是理解核心关系的起点。
 
-## 维护规则
+## 权威性与维护规则
 
-- Knowledge 优先于聊天摘要；聊天中形成的新结论，只有写入本目录后才算可恢复上下文。
-- 每份文档必须写明状态、更新时间和来源。未确认内容标记为“待确认”，不能伪装成既定决策。
-- 产品设计、需求、原型范围或任务顺序发生变化时，先更新 Knowledge，再开始下一项工作。
-- 详细实施 Plan 不提前批量编写；任务开始时由当前聊天读取最新 Knowledge 和代码后生成，确认后保存到 `progress/plans/`。
-- Plan 执行完成后记录实际结果和计划偏差，不能只保留在聊天记录中。
-- `progress/` 是可读进度快照，不替代未来产品中的 Task、Run、Message 和 Artifact 运行时数据。
-- 当前阶段禁止直接开始应用代码：只有 `progress/tasks.md` 的 Gate K 完成后，才能领取 `P-001`。
+- `01-product-design.md` 拥有核心产品实体、关系、边界、状态和完成定义。
+- `02–12` 只能细化 `01-product-design.md`，不能覆盖或重新定义其中的关系。
+- `requirements/` 定义可观察的产品行为和验收标准，并引用负责的设计章节。
+- `prototypes/` 描述待验证的交互，不替代产品实体或业务边界。
+- `progress/` 描述执行顺序、Gate、计划和证据，不得缩减产品范围或重新定义产品模型。
+- 文档冲突是需要修复的缺陷；更详细的文档不能静默地与 `01-product-design.md` 矛盾。
+- 聊天结论只有写入 Knowledge 后才是可恢复上下文；未确认内容必须明确标记。
+- 产品设计、需求、原型范围或执行顺序变化时，先更新相应 Knowledge，再继续后续工作。
+- `progress/` 是运行时工作的可读快照，不替代 Task、Run、Message、Artifact 或审计的运行时数据。
 
-## 与完整设计文档的关系
+## 业务资料
 
-- [系统设计索引](design/00-index.md)组织完整系统设计和阅读依赖。
-- [完整产品设计](design/01-product-design.md)保存产品范围、原则和已确认决策。
-- 本目录保存执行时最常用的稳定结论，避免每次都重新读取整段历史聊天。
-- 本目录就是当前产品的 Knowledge 根目录；后续设计、需求、原型和进度资料都在这里持续维护。
+- [requirements/product-requirements.md](requirements/product-requirements.md)：可追踪的产品行为与验收标准。
+- [prototypes/clickable-prototype.md](prototypes/clickable-prototype.md)：交互验证范围与证据。
+- [progress/status.md](progress/status.md)：当前执行状态与 Gate。
+- [progress/tasks.md](progress/tasks.md)：执行顺序、任务依赖和验证记录。
+- `bugs/`：已确认 Bug 的复现、根因和解决知识。
+
+## 维护要求
+
+每份设计、需求或进度文档应标明状态、更新时间和来源。Requirement、Bug、Task、Project、Conversation、Artifact、Skill、Knowledge Resource 和 Task Result Reference 的含义以 `01-product-design.md` 为准。新增细节必须引用该模型，而不是创建平行实体、状态机或完成定义。
