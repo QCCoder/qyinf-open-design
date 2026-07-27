@@ -1089,7 +1089,18 @@ export interface Dict {
   'productItems.detailRestoreReasonPlaceholder': string;
   'productItems.detailRestoreOwnerLabel': string;
   'productItems.detailRestoreOwnerRequired': string;
-  'productItems.detailTaskRowStatus': string;
+  // Task status labels — used by `LinkedTasks` aggregation in the detail
+  // view and by `ProductTasksView`. The 6 keys map 1:1 to the values of
+  // `ProductTaskStatus` from `@open-design/contracts` (pending /
+  // in_progress / waiting / pending_acceptance / done / cancelled), so a
+  // status enum value can be formatted with
+  // `t(`productItems.taskStatus.${status}` as keyof Dict)`.
+  'productItems.taskStatus.pending': string;
+  'productItems.taskStatus.in_progress': string;
+  'productItems.taskStatus.waiting': string;
+  'productItems.taskStatus.pending_acceptance': string;
+  'productItems.taskStatus.done': string;
+  'productItems.taskStatus.cancelled': string;
   'productTasks.title': string;
   'workspaceTabs.project': string;
   'workspaceTabs.pluginDetails': string;

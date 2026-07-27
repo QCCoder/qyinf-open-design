@@ -162,6 +162,30 @@ export function ProductItemsView({ renderItemDetail }: Props) {
     };
   }, [hasMembership, productHeaders, selectedId]);
 
+  // ---------- detail refetch on write failure ----------
+  //
+  // The lifecycle/owner/labels/split handlers below resolve `false` on any
+  // write failure — including a 409 optimistic-version conflict. Without a
+  // refetch, the detail state would keep holding the stale `item.version`,
+  // so the user's very next retry would send the same stale version and
+  // fail again. `refetchDetail` pulls a fresh detail (with a fresh
+  // `version`) for the currently-selected item so the next attempt
+  // succeeds. The error banner still surfaces in the detail view — this is
+  // strictly a data refresh so the retry has the right version.
+  //
+  // Because `ProductItemDetailView` only renders for the selected item,
+  // `selectedId` is always the item a failing handler just acted on.
+  const refetchDetail = useCallback(async () => {
+    if (!selectedId || !hasMembership) return;
+    try {
+      const item = await getProductItemDetail(productHeaders, selectedId);
+      setDetail(item);
+    } catch {
+      // Fail-soft: leave the existing detail state intact. The error
+      // banner in the detail view already tells the user to retry.
+    }
+  }, [hasMembership, productHeaders, selectedId]);
+
   // ---------- derived labels ----------
 
   const labelLookup = useMemo(() => {
@@ -221,7 +245,11 @@ export function ProductItemsView({ renderItemDetail }: Props) {
   // and fold the canonical "reload after action" + "select" pattern so the
   // UI never holds a stale version after a write. Each writer resolves
   // `true` on success so the detail view can surface a fresh error when
-  // the daemon rejects (including 409 optimistic-version conflicts).
+  // the daemon rejects (including 409 optimistic-version conflicts). On
+  // failure (`false`), the wrapper ALSO refetches the detail via
+  // `refetchDetail` so the user's next attempt reads a fresh `version`
+  // instead of the stale one that just failed; the inline error banner in
+  // the detail view is still surfaced by `ProductItemDetailView`.
 
   const refreshAfter = useCallback(
     async (nextSelectedId?: string | null) => {
@@ -241,9 +269,10 @@ export function ProductItemsView({ renderItemDetail }: Props) {
         await refreshAfter(updated.id);
         return true;
       }
+      await refetchDetail();
       return false;
     },
-    [productHeaders, refreshAfter],
+    [productHeaders, refreshAfter, refetchDetail],
   );
 
   const onClose = useCallback(
@@ -258,9 +287,10 @@ export function ProductItemsView({ renderItemDetail }: Props) {
         await refreshAfter(updated.id);
         return true;
       }
+      await refetchDetail();
       return false;
     },
-    [productHeaders, refreshAfter],
+    [productHeaders, refreshAfter, refetchDetail],
   );
 
   const onArchive = useCallback(
@@ -270,9 +300,10 @@ export function ProductItemsView({ renderItemDetail }: Props) {
         await refreshAfter(updated.id);
         return true;
       }
+      await refetchDetail();
       return false;
     },
-    [productHeaders, refreshAfter],
+    [productHeaders, refreshAfter, refetchDetail],
   );
 
   const onRestore = useCallback(
@@ -292,9 +323,10 @@ export function ProductItemsView({ renderItemDetail }: Props) {
         await refreshAfter(updated.id);
         return true;
       }
+      await refetchDetail();
       return false;
     },
-    [productHeaders, refreshAfter],
+    [productHeaders, refreshAfter, refetchDetail],
   );
 
   const onSetOwner = useCallback(
@@ -312,9 +344,10 @@ export function ProductItemsView({ renderItemDetail }: Props) {
         await refreshAfter(updated.id);
         return true;
       }
+      await refetchDetail();
       return false;
     },
-    [productHeaders, refreshAfter],
+    [productHeaders, refreshAfter, refetchDetail],
   );
 
   const onSetLabels = useCallback(
@@ -329,9 +362,10 @@ export function ProductItemsView({ renderItemDetail }: Props) {
         await refreshAfter(result.productItem.id);
         return true;
       }
+      await refetchDetail();
       return false;
     },
-    [productHeaders, refreshAfter],
+    [productHeaders, refreshAfter, refetchDetail],
   );
 
   const onSplitTask = useCallback(
@@ -341,9 +375,10 @@ export function ProductItemsView({ renderItemDetail }: Props) {
         await refreshAfter(item.id);
         return true;
       }
+      await refetchDetail();
       return false;
     },
-    [productHeaders, refreshAfter],
+    [productHeaders, refreshAfter, refetchDetail],
   );
 
   // ---------- render ----------

@@ -10,9 +10,9 @@
 // Optimistic version handling: every write passes `item.version` through
 // the parent's handlers (which forward it to the daemon). When a write
 // fails — including a 409 conflict — the handler resolves `false`; we
-// surface `detailActionError` here. The parent's `refreshAfter` re-loads
-// the list and re-fetches this detail, so a stale version self-corrects
-// on the next render.
+// surface `detailActionError` here AND the parent refetches this detail
+// (see `refetchDetail` in `ProductItemsView`) so a stale `version`
+// self-corrects before the user's next attempt.
 //
 // All strings come from `useT()`. Reuses `@open-design/components`
 // primitives (`Button`, `Dialog`, `Input`, `Select`, `Textarea`,
@@ -485,6 +485,19 @@ function Field({
 
 // ---------- linked tasks ----------
 
+/** Format a `ProductTaskStatus` enum value as a localized label.
+ *  Mirrors the `ProductTaskStatus` union from `@open-design/contracts`
+ *  (pending / in_progress / waiting / pending_acceptance / done /
+ *  cancelled). Falls back to the raw enum value if a future status is
+ *  added before its i18n key ships — the count stays correct even if the
+ *  label is a bit ugly. */
+function formatTaskStatus(status: string, t: TFunc): string {
+  const key = `productItems.taskStatus.${status}` as keyof Dict;
+  // `useT`'s `t` returns the key as-is when missing, so a raw fallback
+  // only surfaces for genuinely unknown statuses.
+  return t(key);
+}
+
 function LinkedTasks({ item, t }: { item: ProductItemDetail; t: TFunc }): ReactNode {
   const total = item.taskSummary?.total ?? 0;
   const byStatus = item.taskSummary?.byStatus ?? {};
@@ -499,7 +512,7 @@ function LinkedTasks({ item, t }: { item: ProductItemDetail; t: TFunc }): ReactN
       </span>
       {entries.map(([status, count]) => (
         <span key={status} className={styles.tasksSummaryStat}>
-          {status}: {count}
+          {formatTaskStatus(status, t)}: {count}
         </span>
       ))}
     </div>
