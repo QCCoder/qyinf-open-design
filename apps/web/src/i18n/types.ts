@@ -1050,6 +1050,46 @@ export interface Dict {
   'productItems.detailLoading': string;
   'productItems.taskCount': string;
   'productItems.updatedAt': string;
+  // Task 18 — detail view strings. Section headings, structured body
+  // field labels, the close/restore/archive action surface, the split-task
+  // dialog, and the optimistic-action error. Reuses list-view keys
+  // (`filterOwner`, `filterLabel`, `filterLifecycle`, `kind.*`,
+  // `lifecycle.*`, `ownerNone`) where the wording is identical.
+  'productItems.detailLinkedTasksSection': string;
+  'productItems.detailBackgroundLabel': string;
+  'productItems.detailAcceptanceLabel': string;
+  'productItems.detailDecisionsLabel': string;
+  'productItems.detailDecisionsEmpty': string;
+  'productItems.detailEnvironmentLabel': string;
+  'productItems.detailReproductionLabel': string;
+  'productItems.detailExpectedBehaviorLabel': string;
+  'productItems.detailVerificationLabel': string;
+  'productItems.detailResolutionLabel': string;
+  'productItems.detailTasksEmpty': string;
+  'productItems.detailEmptyField': string;
+  'productItems.detailActionError': string;
+  'productItems.detailLabelsEdit': string;
+  'productItems.detailLabelsTitle': string;
+  'productItems.detailSaveLabels': string;
+  'productItems.detailSplitTask': string;
+  'productItems.detailSplitTaskTitle': string;
+  'productItems.detailSplitTaskLabel': string;
+  'productItems.detailSplitTaskPlaceholder': string;
+  'productItems.detailActivateAction': string;
+  'productItems.detailCloseAction': string;
+  'productItems.detailCloseTitle': string;
+  'productItems.detailCloseResolutionLabel': string;
+  'productItems.detailCloseResolutionPlaceholder': string;
+  'productItems.detailArchiveAction': string;
+  'productItems.detailArchiveTitle': string;
+  'productItems.detailArchiveConfirm': string;
+  'productItems.detailRestoreAction': string;
+  'productItems.detailRestoreTitle': string;
+  'productItems.detailRestoreReasonLabel': string;
+  'productItems.detailRestoreReasonPlaceholder': string;
+  'productItems.detailRestoreOwnerLabel': string;
+  'productItems.detailRestoreOwnerRequired': string;
+  'productItems.detailTaskRowStatus': string;
   'productTasks.title': string;
   'workspaceTabs.project': string;
   'workspaceTabs.pluginDetails': string;

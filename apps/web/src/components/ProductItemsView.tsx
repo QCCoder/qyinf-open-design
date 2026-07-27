@@ -1,14 +1,13 @@
 // Product items list view — the rail destination behind `/product-items`.
 //
 // Layout: a sticky toolbar (kind / lifecycle / owner / label filters + a
-// search input + create buttons), a two-column body (list / detail
-// placeholder) on wide viewports, stacked on narrow. The detail pane is
-// a deliberately small stub: Task 18 swaps in the real
-// `ProductItemDetailView` by lifting the `onSelect` prop and the
-// selected-state shape into the parent, so the swap is 1:1.
+// search input + create buttons), a two-column body (list / detail) on
+// wide viewports, stacked on narrow. The detail pane is mounted by
+// `<ProductItemDetailView>` (Task 18); the optional `renderItemDetail`
+// prop remains as a legacy override.
 //
-// All strings flow through `useT()` (Task 16 added the base keys; Task 17
-// extends them in this PR). The data layer lives in `state/product-items`;
+// All strings flow through `useT()` (Task 16 added the base keys; Tasks
+// 17/18 extend them). The data layer lives in `state/product-items`;
 // callers pass the `useProductHeaders()` bag in so plain async functions
 // never read a React hook directly.
 
@@ -47,6 +46,7 @@ import {
   type MembershipSummary,
   type ProductHeaders,
 } from '../state/product-items';
+import { ProductItemDetailView } from './ProductItemDetailView';
 import styles from './ProductItemsView.module.css';
 
 interface CreateDraft {
@@ -56,9 +56,9 @@ interface CreateDraft {
 
 interface Props {
   /**
-   * Optional detail-renderer override. Task 18 mounts `<ProductItemDetailView>`
-   * here; for now we render a small inline stub when this is unset. The
-   * prop is typed so the Task 18 swap stays a single-line change.
+   * Optional detail-renderer override. Defaults to `<ProductItemDetailView>`.
+   * Tests or alternative surfaces can substitute a custom renderer here;
+   * the prop is typed so the call site stays a single-line swap.
    */
   renderItemDetail?: (item: ProductItemDetail) => ReactNode;
 }
@@ -217,10 +217,11 @@ export function ProductItemsView({ renderItemDetail }: Props) {
 
   // ---------- list-item lifecycle actions ----------
   //
-  // These thin wrappers keep the inline buttons in the list row declarative
-  // and let Task 18 hoist them into the detail view without churn. They
-  // also fold the canonical "reload after action" + "select" pattern so
-  // the UI never holds a stale version after a write.
+  // These thin wrappers keep the detail view's action buttons declarative
+  // and fold the canonical "reload after action" + "select" pattern so the
+  // UI never holds a stale version after a write. Each writer resolves
+  // `true` on success so the detail view can surface a fresh error when
+  // the daemon rejects (including 409 optimistic-version conflicts).
 
   const refreshAfter = useCallback(
     async (nextSelectedId?: string | null) => {
@@ -231,36 +232,55 @@ export function ProductItemsView({ renderItemDetail }: Props) {
   );
 
   const onActivate = useCallback(
-    async (item: ProductItemSummary, ownerMembershipId: string | null) => {
+    async (
+      item: ProductItemSummary,
+      ownerMembershipId: string | null,
+    ): Promise<boolean> => {
       const updated = await activateProductItem(productHeaders, item.id, ownerMembershipId);
-      if (updated) await refreshAfter(updated.id);
+      if (updated) {
+        await refreshAfter(updated.id);
+        return true;
+      }
+      return false;
     },
     [productHeaders, refreshAfter],
   );
 
   const onClose = useCallback(
-    async (item: ProductItemSummary, resolution: string) => {
+    async (item: ProductItemSummary, resolution: string): Promise<boolean> => {
       const updated = await closeProductItem(
         productHeaders,
         item.id,
         item.version,
         resolution,
       );
-      if (updated) await refreshAfter(updated.id);
+      if (updated) {
+        await refreshAfter(updated.id);
+        return true;
+      }
+      return false;
     },
     [productHeaders, refreshAfter],
   );
 
   const onArchive = useCallback(
-    async (item: ProductItemSummary) => {
+    async (item: ProductItemSummary): Promise<boolean> => {
       const updated = await archiveProductItem(productHeaders, item.id, item.version);
-      if (updated) await refreshAfter(updated.id);
+      if (updated) {
+        await refreshAfter(updated.id);
+        return true;
+      }
+      return false;
     },
     [productHeaders, refreshAfter],
   );
 
   const onRestore = useCallback(
-    async (item: ProductItemSummary, reason: string, ownerMembershipId: string) => {
+    async (
+      item: ProductItemSummary,
+      reason: string,
+      ownerMembershipId: string,
+    ): Promise<boolean> => {
       const updated = await restoreProductItem(
         productHeaders,
         item.id,
@@ -268,42 +288,60 @@ export function ProductItemsView({ renderItemDetail }: Props) {
         reason,
         ownerMembershipId,
       );
-      if (updated) await refreshAfter(updated.id);
+      if (updated) {
+        await refreshAfter(updated.id);
+        return true;
+      }
+      return false;
     },
     [productHeaders, refreshAfter],
   );
 
   const onSetOwner = useCallback(
-    async (item: ProductItemSummary, ownerMembershipId: string | null) => {
+    async (
+      item: ProductItemSummary,
+      ownerMembershipId: string | null,
+    ): Promise<boolean> => {
       const updated = await setProductItemOwner(
         productHeaders,
         item.id,
         item.version,
         ownerMembershipId,
       );
-      if (updated) await refreshAfter(updated.id);
+      if (updated) {
+        await refreshAfter(updated.id);
+        return true;
+      }
+      return false;
     },
     [productHeaders, refreshAfter],
   );
 
   const onSetLabels = useCallback(
-    async (item: ProductItemSummary, labelIds: string[]) => {
+    async (item: ProductItemSummary, labelIds: string[]): Promise<boolean> => {
       const result = await setProductItemLabels(
         productHeaders,
         item.id,
         item.version,
         labelIds,
       );
-      if (result) await refreshAfter(result.productItem.id);
+      if (result) {
+        await refreshAfter(result.productItem.id);
+        return true;
+      }
+      return false;
     },
     [productHeaders, refreshAfter],
   );
 
   const onSplitTask = useCallback(
-    async (item: ProductItemSummary, title: string) => {
+    async (item: ProductItemSummary, title: string): Promise<boolean> => {
       const task = await splitTask(productHeaders, item.id, title);
-      if (task) await refreshAfter(item.id);
-      return Boolean(task);
+      if (task) {
+        await refreshAfter(item.id);
+        return true;
+      }
+      return false;
     },
     [productHeaders, refreshAfter],
   );
@@ -533,24 +571,30 @@ interface DetailPaneProps {
   membershipLabel: (id: string | null) => string;
   labels: Label[];
   memberships: MembershipSummary[];
-  onClose: (item: ProductItemSummary, resolution: string) => Promise<void>;
-  onActivate: (item: ProductItemSummary, ownerMembershipId: string | null) => Promise<void>;
-  onArchive: (item: ProductItemSummary) => Promise<void>;
+  onClose: (item: ProductItemSummary, resolution: string) => Promise<boolean>;
+  onActivate: (
+    item: ProductItemSummary,
+    ownerMembershipId: string | null,
+  ) => Promise<boolean>;
+  onArchive: (item: ProductItemSummary) => Promise<boolean>;
   onRestore: (
     item: ProductItemSummary,
     reason: string,
     ownerMembershipId: string,
-  ) => Promise<void>;
-  onSetOwner: (item: ProductItemSummary, ownerMembershipId: string | null) => Promise<void>;
-  onSetLabels: (item: ProductItemSummary, labelIds: string[]) => Promise<void>;
+  ) => Promise<boolean>;
+  onSetOwner: (
+    item: ProductItemSummary,
+    ownerMembershipId: string | null,
+  ) => Promise<boolean>;
+  onSetLabels: (item: ProductItemSummary, labelIds: string[]) => Promise<boolean>;
   onSplitTask: (item: ProductItemSummary, title: string) => Promise<boolean>;
 }
 
 /**
- * Detail pane placeholder. Task 18 swaps this whole subcomponent for the
- * real `ProductItemDetailView`. The narrow prop surface keeps the swap
- * boundary explicit: when Task 18 lands, this file keeps its list-only
- * responsibilities and the detail view lives next door.
+ * Detail pane. Mounts `<ProductItemDetailView>` (Task 18) when an item is
+ * selected. The narrow prop surface keeps the swap boundary explicit: this
+ * file owns list-only responsibilities and the detail view lives next door.
+ * The optional `renderItemDetail` override remains as a legacy escape hatch.
  */
 function DetailPane(props: DetailPaneProps): ReactNode {
   const t = useT();
@@ -569,58 +613,24 @@ function DetailPane(props: DetailPaneProps): ReactNode {
       </aside>
     );
   }
+  // Allow a caller to override rendering (legacy escape hatch from Task 17);
+  // otherwise drop in the Task 18 detail view.
   if (props.renderItemDetail) return props.renderItemDetail(detail);
 
-  // Inline stub: shows the headline fields so a click is visible. Task 18
-  // replaces this branch entirely with `<ProductItemDetailView />`.
-  const lifecycleLabelKey = `productItems.lifecycle.${detail.lifecycleState}` as const;
-  const body = detail.requirement?.goal ?? detail.bug?.symptom ?? '';
   return (
-    <aside className={styles.detailCard} data-testid="product-items-detail">
-      <h2 className={styles.detailTitle}>
-        {detail.readableNumber} —{' '}
-        {detail.kind === 'requirement'
-          ? t('productItems.kind.requirement')
-          : t('productItems.kind.bug')}
-      </h2>
-      <div className={styles.detailMeta}>
-        <span className={`${styles.lifecycleBadge} ${lifecycleBadgeClass(detail.lifecycleState)}`}>
-          {t(lifecycleLabelKey)}
-        </span>
-        <span>·</span>
-        <span>
-          {t('productItems.filterOwner')}: {props.membershipLabel(detail.ownerMembershipId)}
-        </span>
-        <span>·</span>
-        <span>
-          {t('productItems.taskCount', { count: detail.taskSummary?.total ?? 0 })}
-        </span>
-      </div>
-      {body ? <p className={styles.detailBody}>{body}</p> : null}
-      {/* Lifecycle buttons intentionally minimal here — Task 18's detail view
-          owns the rich action toolbar. The handlers are wired so this stub
-          already exercises the data layer end-to-end. */}
-      <div className={styles.dialogActions}>
-        {detail.lifecycleState === 'draft' ? (
-          <Button variant="primary" onClick={() => props.onActivate(detail, detail.ownerMembershipId)}>
-            {t('productItems.lifecycle.active')}
-          </Button>
-        ) : null}
-        {detail.lifecycleState === 'active' ? (
-          <Button
-            variant="ghost"
-            onClick={() => props.onClose(detail, '')}
-          >
-            {t('productItems.lifecycle.closed')}
-          </Button>
-        ) : null}
-        {detail.lifecycleState === 'closed' ? (
-          <Button variant="ghost" onClick={() => props.onArchive(detail)}>
-            {t('productItems.lifecycle.archived')}
-          </Button>
-        ) : null}
-      </div>
-    </aside>
+    <ProductItemDetailView
+      item={detail}
+      labels={props.labels}
+      memberships={props.memberships}
+      membershipLabel={props.membershipLabel}
+      onActivate={props.onActivate}
+      onClose={props.onClose}
+      onArchive={props.onArchive}
+      onRestore={props.onRestore}
+      onSetOwner={props.onSetOwner}
+      onSetLabels={props.onSetLabels}
+      onSplitTask={props.onSplitTask}
+    />
   );
 }
 

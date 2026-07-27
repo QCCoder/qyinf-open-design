@@ -1,0 +1,345 @@
+/* ProductItemDetailView — the right-hand detail pane. Reuses global tokens
+   (var(--border), var(--bg-panel), var(--text-strong) …) so it tracks theme
+   changes without its own palette. Layout: header (number / kind / lifecycle
+   badge), structured body sections (Requirement or Bug), owner + labels
+   controls, linked tasks summary + split-task, lifecycle action footer
+   with the no-task-change hint. Dialogs (close / restore / split) render
+   on demand. */
+
+.shell {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
+  padding: 18px;
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  /* The detail pane is the right column of the ProductItemsView grid. Let
+     it scroll independently on tall content so the list stays put. */
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--text-strong);
+}
+
+.kindBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  background: var(--bg-elevated, transparent);
+}
+
+.kindBug {
+  color: #b94a48;
+  border-color: rgba(185, 74, 72, 0.3);
+  background: rgba(185, 74, 72, 0.08);
+}
+
+.kindRequirement {
+  color: #2a6496;
+  border-color: rgba(42, 100, 150, 0.3);
+  background: rgba(42, 100, 150, 0.08);
+}
+
+.metaRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  align-items: center;
+}
+
+.lifecycleBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  background: transparent;
+}
+
+.lifecycleBadgeDraft {
+  color: var(--text-muted);
+}
+
+.lifecycleBadgeActive {
+  color: #2a6496;
+  border-color: rgba(42, 100, 150, 0.3);
+  background: rgba(42, 100, 150, 0.08);
+}
+
+.lifecycleBadgeClosed {
+  color: #6b6b6b;
+  border-color: transparent;
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.lifecycleBadgeArchived {
+  color: #888;
+  border-color: transparent;
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.dot {
+  color: var(--text-faint);
+}
+
+/* ---------- structured body ---------- */
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-soft, var(--border));
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fieldLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.fieldValue {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.fieldEmpty {
+  font-size: 13px;
+  font-style: italic;
+  color: var(--text-faint);
+}
+
+.decisionsList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.decisionItem {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated, transparent);
+  font-size: 13px;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.decisionSummary {
+  font-weight: 500;
+}
+
+.decisionMeta {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* ---------- owner + labels ---------- */
+
+.controlsGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+@media (min-width: 720px) {
+  .controlsGrid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.ownerSelect {
+  min-width: 0;
+}
+
+.labelChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 24px;
+}
+
+.labelChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 500;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  background: var(--bg-elevated, transparent);
+}
+
+.labelChipEmpty {
+  font-style: italic;
+  color: var(--text-faint);
+  border-style: dashed;
+}
+
+.editLabelsButton {
+  align-self: flex-start;
+}
+
+/* ---------- linked tasks ---------- */
+
+.tasksSummary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.tasksSummaryStat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-elevated, transparent);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.tasksSummaryStatStrong {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.tasksEmpty {
+  font-size: 13px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* ---------- action footer + hint ---------- */
+
+.hint {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-fill-tertiary);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.actionError {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(185, 74, 72, 0.3);
+  background: rgba(185, 74, 72, 0.08);
+  color: #b94a48;
+  font-size: 12px;
+}
+
+/* ---------- shared dialog layout ---------- */
+
+.dialog {
+  width: 100%;
+  max-width: 520px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.fieldStack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.labelPicker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated, transparent);
+}
+
+.labelOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.labelOption input {
+  margin: 0;
+}
