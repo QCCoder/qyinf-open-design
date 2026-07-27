@@ -8,19 +8,20 @@
 
 ```text
 Workspace 1:N ProductItem
-ProductItem 1:N Task
 ProductItem = Requirement | Bug
-Bug 0..1:N Requirement association
+Requirement 1:N Task association (each Task 0..1 Requirement)
+Bug 1:N Task association (each Task 0..1 Bug)
+Bug N:M Requirement
 Workspace 1:N Project
 Project 1:N Conversation
 Project 0:N Task
-Task 0..1:1 Project
+Each Task binds 0..1 Project
 Task 0..1:1 dedicated Conversation
 Task 1:N ResultReference
 Task 1:N RunReference
 ```
 
-ProductItem 是 Requirement 或 Bug 的共同抽象，不是执行实体。一个 Task 可引用一个或多个来源 ProductItem；因此同一个 Task 可以同时承担某项 Requirement 与某个 Bug 的工作。每个 ProductItem 可产生多个 Task，聚合视图只汇总，不接管 Task 状态。
+ProductItem 是 Requirement 或 Bug 的共同抽象，不是执行实体。一个 Task 最多引用一个 Requirement 和一个 Bug；因此同一个 Task 可以同时承担某项 Requirement 与某个 Bug 的工作，但不能关联同类型的多个产品事项。每个 ProductItem 可产生多个 Task，聚合视图只汇总，不接管 Task 状态。
 
 ```text
 Workspace
@@ -49,7 +50,7 @@ Workspace
 
 User 代表登录身份。Membership 将 User、Workspace、Role 与状态关联；权限不脱离 Membership 存在。Workspace 是产品数据、资源、预算、并发、凭据、索引、日志和审计的隔离边界。
 
-首期角色为 `owner`、`admin`、`developer`、`reviewer` 与 `viewer`。Policy 从角色和对象范围计算细粒度授权；角色本身不是绕过资源、Task 或验收检查的权限。
+基础角色为 `owner`、`admin`、`developer`、`reviewer` 与 `viewer`。Policy 从角色和对象范围计算细粒度授权；角色本身不是绕过资源、Task 或验收检查的权限。
 
 ## 3. ProductItem：Requirement 与 Bug
 
@@ -127,7 +128,7 @@ Task Service 是状态、验收与完成的唯一权威。取消不能由 Skill 
 
 Interaction 保存问题 Schema、允许回答者、渠道投递、过期时间与最终回答；回答写入对应的 Task 专属 Conversation，并由 Task Service 更新等待原因或时间线。Approval 是 Interaction 的一种业务形式，保存审批对象、版本、风险与结论。
 
-Resource 表示代码仓库、Knowledge 仓库、文档、上传文件、数据源或外部集成。Task 从 Project 可用资源中获得最小授权并可进一步收窄；每次 Run 固定实际使用的资源版本和权限快照。
+Resource 表示代码仓库、Knowledge 仓库、文档、上传文件、数据源或外部集成。Task 从 Project 可用资源中获得最小授权并可进一步收窄；Task Context 只暴露本次获授权的 Resource、版本和权限快照，每次 Run 固定实际使用的资源版本和权限快照。
 
 Skill Package、Skill Version、Workspace Installation 与 Run Snapshot 分别表示稳定身份、不可变内容、Workspace 配置/授权与一次执行实际使用的版本。Skill 声明能力，不直接拥有 Task 状态、审批或完成权。
 

@@ -33,7 +33,7 @@
 
 `/api/product-items/*` 分别支持 Requirement 与 Bug 的创建、读取、更新、筛选、关联和 Task 聚合。它们不创建或推进执行状态；Bug 与 Requirement 的关联独立于 Task。
 
-`/api/tasks/*` 创建和维护独立 Task。Task 创建时可以关联一个或多个 ProductItem，并必须声明交付目标与验收标准。纯人工 Task 可不选择 Project；请求 AI 执行前，Task Service 必须在同一 Workspace 绑定 Project 并创建新的专属 Conversation。
+`/api/tasks/*` 创建和维护独立 Task。Task 创建时最多关联一个 Requirement 和一个 Bug，并必须声明交付目标与验收标准。纯人工 Task 可不选择 Project；请求 AI 执行前，Task Service 必须在同一 Workspace 绑定 Project 并创建新的专属 Conversation。
 
 `/api/projects/*` 和既有 Project Studio 接口继续支持独立 Project、普通 Conversation、文件与 Artifact。由普通 Conversation 发起 Task 时，使用显式 Fork/快照操作创建新的专属 Conversation；不得把原 Conversation 原地转换。
 
@@ -90,7 +90,7 @@ suggest_field_change
 
 未绑定的纯人工 Task 可有 `projectId` 与 `conversationId` 为 `null`；已启动 AI 的 Task Event 必须同时携带两者。未知非关键事件可以忽略；未知的状态或验收变更事件必须停止投影并报警。
 
-首期 Timeline 包含 `product_item.linked`、`task.created`、`task.updated`、`task.project_bound`、`progress.appended`、`question.asked`、`artifact.attached`、`verification.reported`、`external_result.reported`、`task.blocked`、`acceptance.requested`、`acceptance.recorded`、`task.state_changed`、`run.started`、`run.finished` 和 `policy.denied`。完整 Audit Event 另行保存。
+基础 Timeline 事件集合包含 `product_item.linked`、`task.created`、`task.updated`、`task.project_bound`、`progress.appended`、`question.asked`、`artifact.attached`、`verification.reported`、`external_result.reported`、`task.blocked`、`acceptance.requested`、`acceptance.recorded`、`task.state_changed`、`run.started`、`run.finished` 和 `policy.denied`。完整 Audit Event 另行保存。
 
 ## 7. SSE、Worker 与 Callback
 

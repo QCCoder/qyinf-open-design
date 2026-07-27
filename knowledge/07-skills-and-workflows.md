@@ -4,7 +4,7 @@
 - 更新时间：2026-07-27
 - 依赖：`03-domain-model.md`、`06-worker-and-ai-cli.md`
 
-文件名保持不变，以避免在本次受限改动中修改 README 和其他引用；本文件的责任是“Skills and Task Integration”，不定义面向用户的通用编排平台。
+文件名作为 Knowledge 索引中的稳定引用保留；本文件的责任是“Skills and Task Integration”，不定义面向用户的通用编排平台。
 
 ## 1. 职责边界
 
@@ -87,7 +87,7 @@ Run 启动前创建不可变 Snapshot，至少保存：
 
 Skill 升级只影响后续 Run。历史 Run 必须能够说明当时采用的 Skill、权限和输入版本；Snapshot 不能授予超出 Task Context 的权限。
 
-## 6. 首期 Skill 责任
+## 6. 基础 Skill 责任
 
 | Skill | 责任 |
 |---|---|

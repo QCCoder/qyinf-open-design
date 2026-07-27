@@ -39,7 +39,7 @@ PostgreSQL 保存当前业务状态和审计/事件历史；对象存储承载�
 - `task_acceptances`
 - `task_events`
 
-`product_items` 保存共同身份、Workspace、可读编号和通用索引字段；`requirements` 与 `bugs` 保存各自的受 Schema 约束字段。Requirement、Bug 与 Task 是分离记录，Task 通过 `task_product_items` 保留来源关联。
+`product_items` 保存共同身份、Workspace、可读编号和通用索引字段；`requirements` 与 `bugs` 保存各自的受 Schema 约束字段。Requirement、Bug 与 Task 是分离记录，Task 通过 `task_product_items` 保留来源关联；每个 Task 对同一 ProductItem 类型最多保留一条关联。
 
 `tasks.project_id` 与 `tasks.task_conversation_id` 对纯人工 Task 可同时为空。AI 执行前两者必须同时存在；`task_conversation_id` 唯一，且 Conversation 的 `project_id` 与 Task 的 `project_id`、`workspace_id` 必须一致。Task 不存储第二份消息、文件或 Artifact 内容。
 

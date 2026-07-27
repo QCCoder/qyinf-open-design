@@ -112,7 +112,7 @@ Git、部署、通知和其他集成通过控制面的意图、结果与幂等�
 | 重点改造 | 首页、Projects、Tasks、Settings | 形成 Workspace、产品事项、Task Studio 与管理 Shell |
 | 重点改造 | 本地 SQLite、数据目录和 daemon 执行 | 演进为 PostgreSQL、对象存储、队列与 Worker 执行 |
 | 保留底层 | Design System、Brands、Plugin Runtime、MCP | 作为扩展与底层能力，不定义产品事项或 Task 真相 |
-| 首版延后 | Library、媒体、Deck、Figma、研究和开放市场 | 不进入首版业务闭环 |
+| 兼容保留 | Library、媒体、Deck、Figma、研究和开放市场 | 保持既有扩展能力；不定义产品事项、Task 状态或验收真相 |
 
 ## 5. 核心数据流
 

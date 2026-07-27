@@ -2,7 +2,7 @@
 
 - 状态：已按产品模型重整，等待信息架构实施
 - 更新时间：2026-07-27
-- 来源：`01-product-design.md`、`11-ui-and-prototype.md`
+- 来源：[01-product-design.md](../01-product-design.md)、[11-ui-and-prototype.md](../11-ui-and-prototype.md)
 
 ## 验证目标
 

@@ -31,7 +31,7 @@ AI 执行前，Task 必须已绑定同一 Workspace 下的 Project 和专属 Con
 
 Worker 周期上报 ID、版本、健康、容量、操作系统、工具链、已安装 AI CLI、Adapter Capability、Sandbox Driver、可服务 Workspace/区域/网络策略与当前负载。调度器只为满足全部授权和能力条件的 Run 分配 Worker。
 
-`ExecutionSandbox` 统一提供 `prepare`、`mountResources`、`injectCredentials`、`runProcess`、`collectChanges`、`terminate` 与 `destroy`。首期可使用独占 Worker 机器或独立系统用户；无论实现如何，都必须限制目录、进程、凭据、网络出口和执行时间。
+`ExecutionSandbox` 统一提供 `prepare`、`mountResources`、`injectCredentials`、`runProcess`、`collectChanges`、`terminate` 与 `destroy`。隔离实现可使用独占 Worker 机器或独立系统用户；无论实现如何，都必须限制目录、进程、凭据、网络出口和执行时间。
 
 Worker 通过 Lease 和 Fence Token 证明当前写入权。失联或取消后授权失效，迟到写入被拒绝；环境清理失败进入运维隔离队列。
 

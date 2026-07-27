@@ -15,18 +15,18 @@ Product Goal → Requirement/Bug → Task → Acceptance Criteria
 
 ## 2. 必须覆盖的验证矩阵
 
-| 范围 | 必须证明的行为 |
-|---|---|
-| 产品事项 | Requirement/Bug 的结构化详情、Task 拆分与聚合不替代 Task 状态 |
-| Task 与 Project | 每个 AI Task 只有一个 Project 和一条专属 Conversation；Project 仍可独立使用 |
-| 无代码操作 | Resource 可选；无 Git、部署权限或代码资源的 Workspace/Project 仍可工作 |
-| Task Context | 只有获授权读取可见；Task commands 受 Schema、权限、幂等、前置条件和审计约束 |
-| 租户与状态 | 跨 Workspace 与非法状态访问被拒绝，且不泄露对象存在性 |
-| 执行恢复 | 失败后在同一 Task/Conversation 创建新 Run，并保留完整历史 |
-| 外部效果 | PR、部署、通知和回滚使用意图与结果去重，不因重试重复执行 |
-| 交付与验收 | 声明交付目标、外部结果和验收证据共同决定完成 |
-| Knowledge | Citation 可追溯；Proposal 必经审核、合并和再索引 |
-| Contract 与回归 | Web/CLI Contract 对等；OD Project Studio 与 Skill 核心链路不回归 |
+| Requirement | 范围 | 必须证明的行为 | 验证方法 |
+|---|---|---|---|
+| R-001 | Workspace 管理与隔离 | 管理员权限受 Workspace 限制；跨 Workspace 访问和 Worker 残留访问被拒绝且不泄露对象存在性 | 权限单元测试、跨租户 API/下载/检索 Contract 测试和 Worker 清理集成测试 |
+| R-002、R-003 | 产品事项与 Task | Requirement/Bug 具有独立结构化详情；一个或两个产品事项可关联多个 Tasks；聚合不替代 Task 状态 | 领域聚合单元测试、ProductItem/Task API Contract 测试和拆分/聚合端到端测试 |
+| R-004 | Project 独立性与资源可选性 | Project 可独立使用；无 Git、Knowledge、部署权限或代码资源的 Workspace/Project 仍可工作 | 独立 Project、无代码 Project 和未授权代码 Skill 的端到端测试 |
+| R-005 | Task、Project 与专属 Conversation | 每个 AI Task 只有一个 Project 和一条专属 Conversation；普通 Conversation 和其他 Task 上下文不被修改或串用 | 绑定约束集成测试、普通 Conversation Fork 测试和多 Task 隔离端到端测试 |
+| R-006 | Task Studio 与 Project Studio | Task Studio 复用 Project Studio 的 Conversation、文件与 Artifact 数据，并展示 Task 管理与验收外壳 | 持久化引用集成测试、组件回归测试和 Task Studio 端到端测试 |
+| R-007 | Task 状态、等待和交付目标 | 状态与等待原因遵守唯一状态模型；只有声明目标满足且验收证据通过时才能完成 | 状态机/Acceptance 单元测试、非法转换 Contract 测试和完成门禁端到端测试 |
+| R-008 | 证据化软件交付 | 测试、Commit、PR、合并、部署、生产验证和回滚均可追溯；外部效果不因重试重复执行 | Result Reference 单元测试、Inbox/Outbox 与外部效果去重集成测试、生产失败/回滚端到端测试 |
+| R-009 | Task Context 与 Skill 命令 | 只有获授权上下文可见；Task commands 受 Schema、权限、幂等、前置条件和审计约束 | Context/命令单元测试、API Contract 测试、Mock CLI 与 Worker 集成测试 |
+| R-010 | Knowledge 审核与 Citation | Citation 可追溯；Proposal 必经审核、合并和再索引后才成为可信 Knowledge | Citation 权限测试、Proposal 合并/索引集成测试和 Knowledge 审核端到端测试 |
+| R-011 | Web 与 `od` CLI 对等 | Web 与 CLI 使用相同 Contract、授权、状态校验、幂等和审计路径 | DTO/端点 Contract 测试、`od --json`/`--prompt-file` 测试和双入口端到端测试 |
 
 ## 3. 测试层级
 
