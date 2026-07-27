@@ -820,3 +820,278 @@ export function updateProductItemLifecycle(
     throw new Error('PRODUCT_ITEM_NOT_FOUND or version conflict');
   }
 }
+
+/**
+ * Set or clear the owner of a product item. `ownerMembershipId` may be `null`
+ * to clear; the route layer (Task 13) is responsible for enforcing the
+ * "active items must have an owner" invariant before calling this — the
+ * storage function sets exactly what it is told.
+ *
+ * Optimistic version guard: rows matched == 0 (cross-workspace, missing id,
+ * or stale `version`) throws a generic Error for Task 13 to map to HTTP 409.
+ */
+export function setProductItemOwner(
+  db: SqliteDb,
+  workspaceId: string,
+  id: string,
+  ownerMembershipId: string | null,
+  version: number,
+): void {
+  const ts = now();
+  const res = db
+    .prepare(
+      `UPDATE product_items
+         SET owner_membership_id = ?,
+             version = version + 1,
+             updated_at = ?
+       WHERE workspace_id = ? AND id = ? AND version = ?`,
+    )
+    .run(ownerMembershipId, ts, workspaceId, id, version);
+  if (res.changes === 0) {
+    throw new Error('PRODUCT_ITEM_NOT_FOUND or version conflict');
+  }
+}
+
+/**
+ * Read the label set attached to a product item, workspace-scoped. Returns
+ * `[]` if the item has no labels or exists in another workspace (no join
+ * row matches the workspace filter).
+ */
+export function getProductItemLabels(
+  db: SqliteDb,
+  workspaceId: string,
+  id: string,
+): ProductItemLabelRef[] {
+  const rows = db
+    .prepare(
+      `SELECT l.id, l.workspace_id AS workspaceId, l.name, l.color, l.disabled
+         FROM workspace_labels l
+         JOIN product_item_labels pil ON pil.label_id = l.id
+        WHERE pil.product_item_id = ? AND l.workspace_id = ?`,
+    )
+    .all(id, workspaceId) as DbRow[];
+  return rows.map((row) => ({
+    id: row.id as string,
+    workspaceId: row.workspaceId as string,
+    name: row.name as string,
+    color: (row.color as string | null) ?? null,
+    disabled: Number(row.disabled) === 1,
+  }));
+}
+
+/**
+ * Replace the label set of a product item. Runs in a single transaction:
+ *   (a) verify every id in `labelIds` belongs to `workspace_labels` for this
+ *       workspace — throw `LABEL_NOT_FOUND` if any are missing;
+ *   (b) delete existing `product_item_labels` rows for this item;
+ *   (c) insert the new (workspace_id, product_item_id, label_id) rows;
+ *   (d) bump `product_items.version` with the optimistic `WHERE` — if 0 rows
+ *       match (cross-workspace, missing item, or stale `version`), throw.
+ * Returns the new label set via `getProductItemLabels`.
+ *
+ * `labelIds` may be empty (clears all labels). Duplicate ids are de-duped
+ * defensively before the existence check and insert loop.
+ */
+export function setProductItemLabels(
+  db: SqliteDb,
+  workspaceId: string,
+  id: string,
+  labelIds: string[],
+  version: number,
+): ProductItemLabelRef[] {
+  const uniqueLabelIds = Array.from(new Set(labelIds));
+  const ts = now();
+  const tx = db.transaction(() => {
+    if (uniqueLabelIds.length > 0) {
+      const placeholders = uniqueLabelIds.map(() => '?').join(',');
+      const row = db
+        .prepare(
+          `SELECT COUNT(*) AS c
+             FROM workspace_labels
+            WHERE workspace_id = ? AND id IN (${placeholders})`,
+        )
+        .get(workspaceId, ...uniqueLabelIds) as { c: number };
+      if (row.c !== uniqueLabelIds.length) {
+        throw new Error('LABEL_NOT_FOUND');
+      }
+    }
+    db.prepare(
+      `DELETE FROM product_item_labels WHERE product_item_id = ?`,
+    ).run(id);
+    for (const labelId of uniqueLabelIds) {
+      db.prepare(
+        `INSERT INTO product_item_labels (workspace_id, product_item_id, label_id)
+         VALUES (?, ?, ?)`,
+      ).run(workspaceId, id, labelId);
+    }
+    const res = db
+      .prepare(
+        `UPDATE product_items
+           SET version = version + 1,
+               updated_at = ?
+         WHERE workspace_id = ? AND id = ? AND version = ?`,
+      )
+      .run(ts, workspaceId, id, version);
+    if (res.changes === 0) {
+      throw new Error('PRODUCT_ITEM_NOT_FOUND or version conflict');
+    }
+  });
+  tx();
+  return getProductItemLabels(db, workspaceId, id);
+}
+
+/**
+ * Update the updatable fields of a requirement detail row. `decisions` are
+ * append-only via a separate path (NOT in I-001) and are not touched here.
+ *
+ * Verifies the product_item is a requirement in this workspace (JOIN
+ * product_items), updates only the provided `patch` fields on `requirements`,
+ * then bumps `product_items.version` with the optimistic `WHERE`. If the
+ * optimistic update matches 0 rows (cross-workspace, missing item, stale
+ * version, or item is not a requirement), throws.
+ *
+ * An empty `patch` is a no-op: no requirement update, no version bump.
+ */
+export function updateRequirementDetail(
+  db: SqliteDb,
+  workspaceId: string,
+  id: string,
+  patch: Partial<{
+    goal: string;
+    background: string | null;
+    acceptanceCriteria: string | null;
+  }>,
+  version: number,
+): void {
+  const fields: string[] = [];
+  const args: unknown[] = [];
+  if (patch.goal !== undefined) {
+    fields.push('goal = ?');
+    args.push(patch.goal);
+  }
+  if (patch.background !== undefined) {
+    fields.push('background = ?');
+    args.push(patch.background);
+  }
+  if (patch.acceptanceCriteria !== undefined) {
+    fields.push('acceptance_criteria = ?');
+    args.push(patch.acceptanceCriteria);
+  }
+  if (fields.length === 0) {
+    // Nothing to update — do not touch the version counter. Route layer
+    // should not call with an empty patch; treat as a defensive no-op.
+    return;
+  }
+  const ts = now();
+  const tx = db.transaction(() => {
+    // Join through product_items to enforce workspace + kind in one shot.
+    // changes===0 → missing, cross-workspace, or wrong kind.
+    const reqUpdate = db
+      .prepare(
+        `UPDATE requirements
+            SET ${fields.join(', ')}
+          WHERE product_item_id = ?
+            AND EXISTS (
+              SELECT 1 FROM product_items p
+               WHERE p.id = product_item_id
+                 AND p.workspace_id = ?
+                 AND p.kind = 'requirement'
+            )`,
+      )
+      .run(...args, id, workspaceId);
+    if (reqUpdate.changes === 0) {
+      throw new Error('PRODUCT_ITEM_NOT_FOUND or not a requirement');
+    }
+    const res = db
+      .prepare(
+        `UPDATE product_items
+           SET version = version + 1,
+               updated_at = ?
+         WHERE workspace_id = ? AND id = ? AND version = ?`,
+      )
+      .run(ts, workspaceId, id, version);
+    if (res.changes === 0) {
+      throw new Error('PRODUCT_ITEM_NOT_FOUND or version conflict');
+    }
+  });
+  tx();
+}
+
+/**
+ * Update the updatable fields of a bug detail row. Same shape as
+ * `updateRequirementDetail` but for the `bugs` table. Verifies the item is
+ * a bug in this workspace before updating; throws on missing/cross-workspace
+ * or stale `version`.
+ *
+ * An empty `patch` is a no-op.
+ */
+export function updateBugDetail(
+  db: SqliteDb,
+  workspaceId: string,
+  id: string,
+  patch: Partial<{
+    symptom: string;
+    environment: string | null;
+    reproduction: string | null;
+    expectedBehavior: string | null;
+    verification: string | null;
+  }>,
+  version: number,
+): void {
+  const fields: string[] = [];
+  const args: unknown[] = [];
+  if (patch.symptom !== undefined) {
+    fields.push('symptom = ?');
+    args.push(patch.symptom);
+  }
+  if (patch.environment !== undefined) {
+    fields.push('environment = ?');
+    args.push(patch.environment);
+  }
+  if (patch.reproduction !== undefined) {
+    fields.push('reproduction = ?');
+    args.push(patch.reproduction);
+  }
+  if (patch.expectedBehavior !== undefined) {
+    fields.push('expected_behavior = ?');
+    args.push(patch.expectedBehavior);
+  }
+  if (patch.verification !== undefined) {
+    fields.push('verification = ?');
+    args.push(patch.verification);
+  }
+  if (fields.length === 0) {
+    return;
+  }
+  const ts = now();
+  const tx = db.transaction(() => {
+    const bugUpdate = db
+      .prepare(
+        `UPDATE bugs
+            SET ${fields.join(', ')}
+          WHERE product_item_id = ?
+            AND EXISTS (
+              SELECT 1 FROM product_items p
+               WHERE p.id = product_item_id
+                 AND p.workspace_id = ?
+                 AND p.kind = 'bug'
+            )`,
+      )
+      .run(...args, id, workspaceId);
+    if (bugUpdate.changes === 0) {
+      throw new Error('PRODUCT_ITEM_NOT_FOUND or not a bug');
+    }
+    const res = db
+      .prepare(
+        `UPDATE product_items
+           SET version = version + 1,
+               updated_at = ?
+         WHERE workspace_id = ? AND id = ? AND version = ?`,
+      )
+      .run(ts, workspaceId, id, version);
+    if (res.changes === 0) {
+      throw new Error('PRODUCT_ITEM_NOT_FOUND or version conflict');
+    }
+  });
+  tx();
+}
