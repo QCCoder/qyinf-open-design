@@ -19,6 +19,19 @@
 import { randomUUID } from 'node:crypto';
 import type { Application, Request, Response } from 'express';
 import type { Database as SqliteDb } from 'better-sqlite3';
+import type {
+  ProductItem,
+  ProductItemKind,
+  ProductItemLifecycleState,
+  ProductTaskPriority,
+} from '@open-design/product';
+import {
+  assertActivate,
+  assertClose,
+  assertRestore,
+  assignProductTaskReadableNumber,
+  assignReadableNumber,
+} from '@open-design/product';
 
 import { sendApiError } from '../../http/api-errors.js';
 import {
@@ -26,15 +39,31 @@ import {
   resolveProductContext,
 } from '../../http/product-context.js';
 import {
+  getMembership,
   getWorkspace,
+  getProductItemDetail,
+  getProductItemSummary,
+  insertBug,
   insertLabel,
   insertMembership,
+  insertProductTask,
+  insertRequirement,
   insertUser,
   insertWorkspace,
+  linkBugRequirement,
+  linkTaskProductItem,
   listLabels,
   listMemberships,
+  listProductItemTasks,
+  listProductItems,
   listWorkspaces,
+  nextReadableNumber,
+  setProductItemLabels,
+  setProductItemOwner,
+  updateBugDetail,
   updateLabel,
+  updateProductItemLifecycle,
+  updateRequirementDetail,
 } from '../../db-product.js';
 
 export interface ProductRoutesDeps {
@@ -236,4 +265,802 @@ export function registerProductRoutes(app: Application, deps: ProductRoutesDeps)
       sendDomainError(res, err);
     }
   });
+
+  // ---------- product-items ----------
+  //
+  // Lifecycle/owner/labels write paths use optimistic versioning: the client
+  // sends `version` in the body, the storage layer matches it in the
+  // `WHERE version = ?` clause, and a `changes === 0` result throws a generic
+  // `Error('PRODUCT_ITEM_NOT_FOUND or version conflict')`. The route layer
+  // disambiguates by re-reading `getProductItemSummary`: if the item exists in
+  // this workspace the throw was a stale version → 409 CONFLICT; otherwise
+  // cross-workspace / missing → 404 PRODUCT_ITEM_NOT_FOUND.
+
+  function mapStorageConflict(
+    res: Response,
+    ctx: { workspaceId: string },
+    id: string,
+    err: unknown,
+  ): void {
+    const stillExists = getProductItemSummary(db, ctx.workspaceId, id);
+    if (stillExists) {
+      sendApiError(
+        res,
+        409,
+        'CONFLICT',
+        'product item version conflict',
+        { details: { currentVersion: stillExists.version } },
+      );
+      return;
+    }
+    sendApiError(res, 404, 'PRODUCT_ITEM_NOT_FOUND', 'product item not found');
+    // Swallow the original error message — `err` is informational only.
+    void err;
+  }
+
+  app.post('/api/product-items', (req: Request, res: Response) => {
+    try {
+      const ctx = resolveProductContext(req, db);
+      if (!ctx.membershipId) {
+        sendApiError(
+          res,
+          400,
+          'MEMBERSHIP_NOT_FOUND',
+          'membership required to create a product item',
+        );
+        return;
+      }
+      const kind = req.body?.kind as ProductItemKind | undefined;
+      const ownerMembershipIdRaw = req.body?.ownerMembershipId;
+      const ownerMembershipId =
+        typeof ownerMembershipIdRaw === 'string' ? ownerMembershipIdRaw : null;
+      if (
+        ownerMembershipId
+        && !getMembership(db, ctx.workspaceId, ownerMembershipId)
+      ) {
+        sendApiError(
+          res,
+          409,
+          'CROSS_WORKSPACE_DENIED',
+          'owner membership is not in this workspace',
+        );
+        return;
+      }
+      if (kind === 'requirement') {
+        const readableNumber = assignReadableNumber(
+          'requirement',
+          nextReadableNumber(db, ctx.workspaceId, 'requirement'),
+        );
+        const { id } = insertRequirement(db, {
+          workspaceId: ctx.workspaceId,
+          creatorMembershipId: ctx.membershipId,
+          goal: String(req.body?.goal ?? ''),
+          readableNumber,
+          ownerMembershipId,
+          background:
+            typeof req.body?.background === 'string'
+              ? req.body.background
+              : null,
+          acceptanceCriteria:
+            typeof req.body?.acceptanceCriteria === 'string'
+              ? req.body.acceptanceCriteria
+              : null,
+        });
+        const labels =
+          Array.isArray(req.body?.labelIds) && req.body.labelIds.length > 0
+            ? setProductItemLabels(
+                db,
+                ctx.workspaceId,
+                id,
+                req.body.labelIds as string[],
+                1,
+              )
+            : [];
+        void labels;
+        res.status(201).json({
+          productItem: getProductItemDetail(db, ctx.workspaceId, id),
+        });
+        return;
+      }
+      if (kind === 'bug') {
+        const readableNumber = assignReadableNumber(
+          'bug',
+          nextReadableNumber(db, ctx.workspaceId, 'bug'),
+        );
+        const { id } = insertBug(db, {
+          workspaceId: ctx.workspaceId,
+          creatorMembershipId: ctx.membershipId,
+          symptom: String(req.body?.symptom ?? ''),
+          readableNumber,
+          ownerMembershipId,
+          environment:
+            typeof req.body?.environment === 'string'
+              ? req.body.environment
+              : null,
+          reproduction:
+            typeof req.body?.reproduction === 'string'
+              ? req.body.reproduction
+              : null,
+          expectedBehavior:
+            typeof req.body?.expectedBehavior === 'string'
+              ? req.body.expectedBehavior
+              : null,
+          verification:
+            typeof req.body?.verification === 'string'
+              ? req.body.verification
+              : null,
+        });
+        if (Array.isArray(req.body?.linkedRequirementIds)) {
+          for (const reqId of req.body.linkedRequirementIds as string[]) {
+            linkBugRequirement(db, {
+              workspaceId: ctx.workspaceId,
+              bugId: id,
+              requirementId: reqId,
+              creatorMembershipId: ctx.membershipId,
+            });
+          }
+        }
+        if (Array.isArray(req.body?.labelIds) && req.body.labelIds.length > 0) {
+          setProductItemLabels(
+            db,
+            ctx.workspaceId,
+            id,
+            req.body.labelIds as string[],
+            1,
+          );
+        }
+        res.status(201).json({
+          productItem: getProductItemDetail(db, ctx.workspaceId, id),
+        });
+        return;
+      }
+      sendApiError(res, 400, 'BAD_REQUEST', 'kind must be requirement or bug');
+    } catch (err) {
+      sendDomainError(res, err);
+    }
+  });
+
+  app.get('/api/product-items', (req: Request, res: Response) => {
+    try {
+      const ctx = resolveProductContext(req, db);
+      const filter: {
+        kind?: ProductItemKind;
+        lifecycle?: ProductItemLifecycleState;
+        ownerMembershipId?: string;
+      } = {};
+      if (typeof req.query.kind === 'string') {
+        filter.kind = req.query.kind as ProductItemKind;
+      }
+      if (typeof req.query.lifecycle === 'string') {
+        filter.lifecycle = req.query.lifecycle as ProductItemLifecycleState;
+      }
+      if (typeof req.query.owner === 'string') {
+        filter.ownerMembershipId = req.query.owner;
+      }
+      res.json({
+        productItems: listProductItems(db, ctx.workspaceId, filter),
+      });
+    } catch (err) {
+      sendDomainError(res, err);
+    }
+  });
+
+  app.get('/api/product-items/:id', (req: Request, res: Response) => {
+    try {
+      const ctx = resolveProductContext(req, db);
+      const detail = getProductItemDetail(db, ctx.workspaceId, String(req.params.id));
+      if (!detail) {
+        sendApiError(res, 404, 'PRODUCT_ITEM_NOT_FOUND', 'product item not found');
+        return;
+      }
+      res.json({ productItem: detail });
+    } catch (err) {
+      sendDomainError(res, err);
+    }
+  });
+
+  app.patch('/api/product-items/:id', (req: Request, res: Response) => {
+    try {
+      const ctx = resolveProductContext(req, db);
+      const id = String(req.params.id);
+      const version = Number(req.body?.version);
+      if (!Number.isFinite(version) || version < 1) {
+        sendApiError(res, 400, 'BAD_REQUEST', 'version is required');
+        return;
+      }
+      const base = getProductItemSummary(db, ctx.workspaceId, id);
+      if (!base) {
+        sendApiError(res, 404, 'PRODUCT_ITEM_NOT_FOUND', 'product item not found');
+        return;
+      }
+      try {
+        if (base.kind === 'requirement') {
+          const reqPatch = req.body?.requirement ?? {};
+          updateRequirementDetail(
+            db,
+            ctx.workspaceId,
+            id,
+            {
+              goal: typeof reqPatch.goal === 'string' ? reqPatch.goal : undefined,
+              background:
+                reqPatch.background === undefined
+                  ? undefined
+                  : typeof reqPatch.background === 'string'
+                    ? reqPatch.background
+                    : null,
+              acceptanceCriteria:
+                reqPatch.acceptanceCriteria === undefined
+                  ? undefined
+                  : typeof reqPatch.acceptanceCriteria === 'string'
+                    ? reqPatch.acceptanceCriteria
+                    : null,
+            },
+            version,
+          );
+        } else if (base.kind === 'bug') {
+          const bugPatch = req.body?.bug ?? {};
+          updateBugDetail(
+            db,
+            ctx.workspaceId,
+            id,
+            {
+              symptom:
+                typeof bugPatch.symptom === 'string' ? bugPatch.symptom : undefined,
+              environment:
+                bugPatch.environment === undefined
+                  ? undefined
+                  : typeof bugPatch.environment === 'string'
+                    ? bugPatch.environment
+                    : null,
+              reproduction:
+                bugPatch.reproduction === undefined
+                  ? undefined
+                  : typeof bugPatch.reproduction === 'string'
+                    ? bugPatch.reproduction
+                    : null,
+              expectedBehavior:
+                bugPatch.expectedBehavior === undefined
+                  ? undefined
+                  : typeof bugPatch.expectedBehavior === 'string'
+                    ? bugPatch.expectedBehavior
+                    : null,
+              verification:
+                bugPatch.verification === undefined
+                  ? undefined
+                  : typeof bugPatch.verification === 'string'
+                    ? bugPatch.verification
+                    : null,
+            },
+            version,
+          );
+        } else {
+          sendApiError(res, 400, 'BAD_REQUEST', 'unsupported kind');
+          return;
+        }
+      } catch (err) {
+        const anyErr = err as { message?: string };
+        // updateRequirementDetail / updateBugDetail throw two shapes:
+        //   - 'PRODUCT_ITEM_NOT_FOUND or version conflict' (stale version or missing/cross-workspace)
+        //   - 'PRODUCT_ITEM_NOT_FOUND or not a requirement' / 'not a bug' (wrong kind)
+        // Both are surfaced via mapStorageConflict; since we already confirmed
+        // the summary exists above, this maps to 409 CONFLICT in practice.
+        if (
+          /PRODUCT_ITEM_NOT_FOUND/.test(anyErr.message ?? '')
+          || /version conflict/.test(anyErr.message ?? '')
+          || /not a (requirement|bug)/.test(anyErr.message ?? '')
+        ) {
+          mapStorageConflict(res, ctx, id, err);
+          return;
+        }
+        throw err;
+      }
+      res.json({ productItem: getProductItemDetail(db, ctx.workspaceId, id) });
+    } catch (err) {
+      sendDomainError(res, err);
+    }
+  });
+
+  app.put('/api/product-items/:id/owner', (req: Request, res: Response) => {
+    try {
+      const ctx = resolveProductContext(req, db);
+      const id = String(req.params.id);
+      const version = Number(req.body?.version);
+      if (!Number.isFinite(version) || version < 1) {
+        sendApiError(res, 400, 'BAD_REQUEST', 'version is required');
+        return;
+      }
+      const base = getProductItemSummary(db, ctx.workspaceId, id);
+      if (!base) {
+        sendApiError(res, 404, 'PRODUCT_ITEM_NOT_FOUND', 'product item not found');
+        return;
+      }
+      const ownerMembershipId =
+        typeof req.body?.ownerMembershipId === 'string'
+          ? req.body.ownerMembershipId
+          : null;
+      // Active items must keep an owner. Clearing the owner on an active item
+      // violates the lifecycle ownership invariant — reject before storage.
+      if (
+        base.lifecycleState === 'active'
+        && ownerMembershipId === null
+      ) {
+        sendApiError(
+          res,
+          409,
+          'PRODUCT_ITEM_OWNER_REQUIRED',
+          'active product item requires an owner',
+        );
+        return;
+      }
+      if (
+        ownerMembershipId
+        && !getMembership(db, ctx.workspaceId, ownerMembershipId)
+      ) {
+        sendApiError(
+          res,
+          409,
+          'CROSS_WORKSPACE_DENIED',
+          'owner membership is not in this workspace',
+        );
+        return;
+      }
+      try {
+        setProductItemOwner(db, ctx.workspaceId, id, ownerMembershipId, version);
+      } catch (err) {
+        mapStorageConflict(res, ctx, id, err);
+        return;
+      }
+      res.json({ productItem: getProductItemDetail(db, ctx.workspaceId, id) });
+    } catch (err) {
+      sendDomainError(res, err);
+    }
+  });
+
+  app.put('/api/product-items/:id/labels', (req: Request, res: Response) => {
+    try {
+      const ctx = resolveProductContext(req, db);
+      const id = String(req.params.id);
+      const version = Number(req.body?.version);
+      if (!Number.isFinite(version) || version < 1) {
+        sendApiError(res, 400, 'BAD_REQUEST', 'version is required');
+        return;
+      }
+      const base = getProductItemSummary(db, ctx.workspaceId, id);
+      if (!base) {
+        sendApiError(res, 404, 'PRODUCT_ITEM_NOT_FOUND', 'product item not found');
+        return;
+      }
+      const labelIds = Array.isArray(req.body?.labelIds)
+        ? (req.body.labelIds as string[])
+        : [];
+      try {
+        const labels = setProductItemLabels(
+          db,
+          ctx.workspaceId,
+          id,
+          labelIds,
+          version,
+        );
+        res.json({
+          productItem: getProductItemDetail(db, ctx.workspaceId, id),
+          labels,
+        });
+      } catch (err) {
+        const anyErr = err as { message?: string };
+        if (/LABEL_NOT_FOUND/.test(anyErr.message ?? '')) {
+          sendApiError(res, 404, 'LABEL_NOT_FOUND', 'label not found in workspace');
+          return;
+        }
+        mapStorageConflict(res, ctx, id, err);
+        return;
+      }
+    } catch (err) {
+      sendDomainError(res, err);
+    }
+  });
+
+  app.post('/api/product-items/:id/activate', (req: Request, res: Response) => {
+    try {
+      const ctx = resolveProductContext(req, db);
+      const id = String(req.params.id);
+      const base = getProductItemSummary(db, ctx.workspaceId, id);
+      if (!base) {
+        sendApiError(res, 404, 'PRODUCT_ITEM_NOT_FOUND', 'product item not found');
+        return;
+      }
+      const ownerMembershipId =
+        typeof req.body?.ownerMembershipId === 'string'
+          ? req.body.ownerMembershipId
+          : null;
+      const owner = ownerMembershipId
+        ? getMembership(db, ctx.workspaceId, ownerMembershipId)
+        : null;
+      // assertActivate enforces same-workspace owner (the membership lookup is
+      // workspace-scoped; a foreign-workspace membership id returns undefined
+      // and surfaces as a missing owner → 409 PRODUCT_ITEM_OWNER_REQUIRED).
+      try {
+        assertActivate(
+          base as unknown as ProductItem,
+          owner
+            ? {
+                membershipId: owner.id,
+                workspaceId: owner.workspaceId,
+              }
+            : null,
+        );
+      } catch (e) {
+        sendDomainError(res, e);
+        return;
+      }
+      // Transition draft → active. The activate endpoint is specifically the
+      // draft→active path; closed/archived items go through the restore
+      // endpoint. Re-activating an already-active item with a new owner is
+      // allowed and just changes the owner (no transition needed).
+      if (base.lifecycleState === 'draft') {
+        try {
+          updateProductItemLifecycle(db, ctx.workspaceId, id, {
+            from: 'draft',
+            to: 'active',
+            version: base.version,
+          });
+        } catch (err) {
+          mapStorageConflict(res, ctx, id, err);
+          return;
+        }
+      }
+      // Set owner AFTER the lifecycle transition so the version bump from the
+      // transition doesn't race the owner write. Both are workspace-scoped.
+      try {
+        setProductItemOwner(
+          db,
+          ctx.workspaceId,
+          id,
+          ownerMembershipId,
+          base.lifecycleState === 'draft' ? base.version + 1 : base.version,
+        );
+      } catch (err) {
+        mapStorageConflict(res, ctx, id, err);
+        return;
+      }
+      res.json({ productItem: getProductItemDetail(db, ctx.workspaceId, id) });
+    } catch (err) {
+      sendDomainError(res, err);
+    }
+  });
+
+  app.post('/api/product-items/:id/close', (req: Request, res: Response) => {
+    try {
+      const ctx = resolveProductContext(req, db);
+      const id = String(req.params.id);
+      const version = Number(req.body?.version);
+      if (!Number.isFinite(version) || version < 1) {
+        sendApiError(res, 400, 'BAD_REQUEST', 'version is required');
+        return;
+      }
+      const base = getProductItemSummary(db, ctx.workspaceId, id);
+      if (!base) {
+        sendApiError(res, 404, 'PRODUCT_ITEM_NOT_FOUND', 'product item not found');
+        return;
+      }
+      const resolution =
+        typeof req.body?.resolution === 'string' ? req.body.resolution : null;
+      try {
+        assertClose(base as unknown as ProductItem, resolution);
+      } catch (e) {
+        sendDomainError(res, e);
+        return;
+      }
+      try {
+        updateProductItemLifecycle(db, ctx.workspaceId, id, {
+          from: base.lifecycleState,
+          to: 'closed',
+          version,
+          resolution,
+        });
+      } catch (err) {
+        const anyErr = err as { code?: string; message?: string };
+        // ProductItemLifecycleError carries `code: PRODUCT_ITEM_LIFECYCLE_INVALID`.
+        if (anyErr.code === 'PRODUCT_ITEM_LIFECYCLE_INVALID') {
+          sendDomainError(res, err);
+          return;
+        }
+        mapStorageConflict(res, ctx, id, err);
+        return;
+      }
+      res.json({ productItem: getProductItemDetail(db, ctx.workspaceId, id) });
+    } catch (err) {
+      sendDomainError(res, err);
+    }
+  });
+
+  app.post('/api/product-items/:id/archive', (req: Request, res: Response) => {
+    try {
+      const ctx = resolveProductContext(req, db);
+      const id = String(req.params.id);
+      const version = Number(req.body?.version);
+      if (!Number.isFinite(version) || version < 1) {
+        sendApiError(res, 400, 'BAD_REQUEST', 'version is required');
+        return;
+      }
+      const base = getProductItemSummary(db, ctx.workspaceId, id);
+      if (!base) {
+        sendApiError(res, 404, 'PRODUCT_ITEM_NOT_FOUND', 'product item not found');
+        return;
+      }
+      try {
+        updateProductItemLifecycle(db, ctx.workspaceId, id, {
+          from: base.lifecycleState,
+          to: 'archived',
+          version,
+        });
+      } catch (err) {
+        const anyErr = err as { code?: string };
+        if (anyErr.code === 'PRODUCT_ITEM_LIFECYCLE_INVALID') {
+          sendDomainError(res, err);
+          return;
+        }
+        mapStorageConflict(res, ctx, id, err);
+        return;
+      }
+      res.json({ productItem: getProductItemDetail(db, ctx.workspaceId, id) });
+    } catch (err) {
+      sendDomainError(res, err);
+    }
+  });
+
+  app.post('/api/product-items/:id/restore', (req: Request, res: Response) => {
+    try {
+      const ctx = resolveProductContext(req, db);
+      const id = String(req.params.id);
+      const version = Number(req.body?.version);
+      if (!Number.isFinite(version) || version < 1) {
+        sendApiError(res, 400, 'BAD_REQUEST', 'version is required');
+        return;
+      }
+      const base = getProductItemSummary(db, ctx.workspaceId, id);
+      if (!base) {
+        sendApiError(res, 404, 'PRODUCT_ITEM_NOT_FOUND', 'product item not found');
+        return;
+      }
+      const ownerMembershipId =
+        typeof req.body?.ownerMembershipId === 'string'
+          ? req.body.ownerMembershipId
+          : null;
+      const owner = ownerMembershipId
+        ? getMembership(db, ctx.workspaceId, ownerMembershipId)
+        : null;
+      try {
+        assertRestore(
+          base as unknown as ProductItem,
+          owner
+            ? { membershipId: owner.id, workspaceId: owner.workspaceId }
+            : { membershipId: ownerMembershipId ?? '', workspaceId: base.workspaceId },
+        );
+      } catch (e) {
+        sendDomainError(res, e);
+        return;
+      }
+      try {
+        updateProductItemLifecycle(db, ctx.workspaceId, id, {
+          from: base.lifecycleState,
+          to: 'active',
+          version,
+        });
+      } catch (err) {
+        const anyErr = err as { code?: string };
+        if (anyErr.code === 'PRODUCT_ITEM_LIFECYCLE_INVALID') {
+          sendDomainError(res, err);
+          return;
+        }
+        mapStorageConflict(res, ctx, id, err);
+        return;
+      }
+      // Set owner after the restore transition succeeds.
+      try {
+        setProductItemOwner(db, ctx.workspaceId, id, ownerMembershipId, version + 1);
+      } catch (err) {
+        mapStorageConflict(res, ctx, id, err);
+        return;
+      }
+      res.json({ productItem: getProductItemDetail(db, ctx.workspaceId, id) });
+    } catch (err) {
+      sendDomainError(res, err);
+    }
+  });
+
+  app.get('/api/product-items/:id/tasks', (req: Request, res: Response) => {
+    try {
+      const ctx = resolveProductContext(req, db);
+      const id = String(req.params.id);
+      const base = getProductItemSummary(db, ctx.workspaceId, id);
+      if (!base) {
+        sendApiError(res, 404, 'PRODUCT_ITEM_NOT_FOUND', 'product item not found');
+        return;
+      }
+      res.json({ tasks: listProductItemTasks(db, ctx.workspaceId, id) });
+    } catch (err) {
+      sendDomainError(res, err);
+    }
+  });
+
+  // POST /api/product-items/:id/tasks — SPLIT. Creates a fresh ProductTask and
+  // links it to this product item in one transaction. The task is its own
+  // readable number; the link is the task's FIRST link of this kind, so
+  // `assertCanLink`/UNIQUE(task_id, kind) cannot fire here — different
+  // product items each split their own task.
+  app.post('/api/product-items/:id/tasks', (req: Request, res: Response) => {
+    try {
+      const ctx = resolveProductContext(req, db);
+      if (!ctx.membershipId) {
+        sendApiError(
+          res,
+          400,
+          'MEMBERSHIP_NOT_FOUND',
+          'membership required to split a task',
+        );
+        return;
+      }
+      const id = String(req.params.id);
+      const base = getProductItemSummary(db, ctx.workspaceId, id);
+      if (!base) {
+        sendApiError(res, 404, 'PRODUCT_ITEM_NOT_FOUND', 'product item not found');
+        return;
+      }
+      const title = String(req.body?.title ?? '').trim();
+      if (!title) {
+        sendApiError(res, 400, 'BAD_REQUEST', 'title is required');
+        return;
+      }
+      const priority =
+        typeof req.body?.priority === 'string'
+          ? (req.body.priority as ProductTaskPriority)
+          : undefined;
+      const readableNumber = assignProductTaskReadableNumber(
+        nextReadableNumber(db, ctx.workspaceId, 'task'),
+      );
+      // Insert + link in one tx so a partial failure cannot leave an orphan task.
+      const tx = db.transaction(() => {
+        const taskInput: {
+          workspaceId: string;
+          creatorMembershipId: string;
+          title: string;
+          readableNumber: string;
+          priority?: ProductTaskPriority;
+        } = {
+          workspaceId: ctx.workspaceId,
+          creatorMembershipId: ctx.membershipId!,
+          title,
+          readableNumber,
+        };
+        if (priority) taskInput.priority = priority;
+        const { id: taskId } = insertProductTask(db, taskInput);
+        linkTaskProductItem(db, {
+          workspaceId: ctx.workspaceId,
+          taskId,
+          productItemId: id,
+          kind: base.kind,
+          creatorMembershipId: ctx.membershipId!,
+        });
+        return taskId;
+      });
+      const taskId = tx();
+      res.status(201).json({
+        task: {
+          id: taskId,
+          workspaceId: ctx.workspaceId,
+          readableNumber,
+          title,
+          status: 'pending',
+          priority: priority ?? 'medium',
+        },
+      });
+    } catch (err) {
+      sendDomainError(res, err);
+    }
+  });
+
+  app.get(
+    '/api/product-items/:id/linked-requirements',
+    (req: Request, res: Response) => {
+      try {
+        const ctx = resolveProductContext(req, db);
+        const id = String(req.params.id);
+        const base = getProductItemSummary(db, ctx.workspaceId, id);
+        if (!base) {
+          sendApiError(res, 404, 'PRODUCT_ITEM_NOT_FOUND', 'product item not found');
+          return;
+        }
+        // Only bugs carry linked-requirements; requirement items return [].
+        if (base.kind !== 'bug') {
+          res.json({ requirements: [] });
+          return;
+        }
+        const rows = db
+          .prepare(
+            `SELECT r.requirement_id AS id, p.readable_number AS readableNumber
+               FROM bug_requirement_associations r
+               JOIN product_items p ON p.id = r.requirement_id
+              WHERE r.workspace_id = ? AND r.bug_id = ?`,
+          )
+          .all(ctx.workspaceId, id) as Array<{ id: string; readableNumber: string }>;
+        res.json({ requirements: rows });
+      } catch (err) {
+        sendDomainError(res, err);
+      }
+    },
+  );
+
+  app.post(
+    '/api/product-items/:id/linked-requirements',
+    (req: Request, res: Response) => {
+      try {
+        const ctx = resolveProductContext(req, db);
+        if (!ctx.membershipId) {
+          sendApiError(
+            res,
+            400,
+            'MEMBERSHIP_NOT_FOUND',
+            'membership required to link a requirement',
+          );
+          return;
+        }
+        const id = String(req.params.id);
+        const base = getProductItemSummary(db, ctx.workspaceId, id);
+        if (!base) {
+          sendApiError(res, 404, 'PRODUCT_ITEM_NOT_FOUND', 'product item not found');
+          return;
+        }
+        if (base.kind !== 'bug') {
+          sendApiError(
+            res,
+            409,
+            'PRODUCT_ITEM_ASSOCIATION_CONFLICT',
+            'linked requirements are only valid on bugs',
+          );
+          return;
+        }
+        const requirementId =
+          typeof req.body?.requirementId === 'string' ? req.body.requirementId : '';
+        if (!requirementId) {
+          sendApiError(res, 400, 'BAD_REQUEST', 'requirementId is required');
+          return;
+        }
+        const reqSummary = getProductItemSummary(db, ctx.workspaceId, requirementId);
+        if (!reqSummary || reqSummary.kind !== 'requirement') {
+          sendApiError(
+            res,
+            404,
+            'PRODUCT_ITEM_NOT_FOUND',
+            'requirement not found in this workspace',
+          );
+          return;
+        }
+        try {
+          linkBugRequirement(db, {
+            workspaceId: ctx.workspaceId,
+            bugId: id,
+            requirementId,
+            creatorMembershipId: ctx.membershipId,
+          });
+        } catch (err) {
+          const anyErr = err as { message?: string };
+          if (/unique/i.test(anyErr.message ?? '')) {
+            sendApiError(
+              res,
+              409,
+              'CONFLICT',
+              'bug is already linked to this requirement',
+            );
+            return;
+          }
+          throw err;
+        }
+        res.status(201).json({
+          requirement: { id: requirementId, readableNumber: reqSummary.readableNumber },
+        });
+      } catch (err) {
+        sendDomainError(res, err);
+      }
+    },
+  );
 }
