@@ -18,7 +18,7 @@ Product Goal → Requirement/Bug → Task → Acceptance Criteria
 | Requirement | 范围 | 必须证明的行为 | 验证方法 |
 |---|---|---|---|
 | R-001 | Workspace 管理与隔离 | 管理员权限受 Workspace 限制；跨 Workspace 访问和 Worker 残留访问被拒绝且不泄露对象存在性 | 权限单元测试、跨租户 API/下载/检索 Contract 测试和 Worker 清理集成测试 |
-| R-002、R-003 | 产品事项与 Task | Requirement/Bug 具有独立结构化详情；一个或两个产品事项可关联多个 Tasks；聚合不替代 Task 状态 | 领域聚合单元测试、ProductItem/Task API Contract 测试和拆分/聚合端到端测试 |
+| R-002、R-003 | 产品事项与 Task | Requirement/Bug 具有独立结构化详情；每个 Task 最多关联一个 Requirement 和一个 Bug，第二个同类型关联必须被拒绝；每个产品事项可关联多个 Tasks；聚合不替代 Task 状态 | 领域约束单元测试与 ProductItem/Task API Contract 测试分别尝试关联第二个 Requirement 和第二个 Bug 并断言拒绝；另以拆分/聚合端到端测试验证正常关联 |
 | R-004 | Project 独立性与资源可选性 | Project 可独立使用；无 Git、Knowledge、部署权限或代码资源的 Workspace/Project 仍可工作 | 独立 Project、无代码 Project 和未授权代码 Skill 的端到端测试 |
 | R-005 | Task、Project 与专属 Conversation | 每个 AI Task 只有一个 Project 和一条专属 Conversation；普通 Conversation 和其他 Task 上下文不被修改或串用 | 绑定约束集成测试、普通 Conversation Fork 测试和多 Task 隔离端到端测试 |
 | R-006 | Task Studio 与 Project Studio | Task Studio 复用 Project Studio 的 Conversation、文件与 Artifact 数据，并展示 Task 管理与验收外壳 | 持久化引用集成测试、组件回归测试和 Task Studio 端到端测试 |
