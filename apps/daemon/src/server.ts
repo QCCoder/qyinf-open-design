@@ -642,6 +642,7 @@ import {
   parseHostHeader,
 } from './origin-validation.js';
 import { registerLibraryRoutes } from './routes/library.js';
+import { registerProductRoutes } from './routes/product/index.js';
 import {
   libraryExtensionAllowedOrigins,
   seedLibraryExtensionOrigins,
@@ -2967,6 +2968,10 @@ export async function startServer({
       };
     },
   });
+  // Product workspaces, memberships, labels, product items, and product
+  // tasks. Mounted near `registerBrandRoutes` since both own product-domain
+  // semantics; the registrar itself is in `./routes/product/index.js`.
+  registerProductRoutes(app, { db });
   registerProjectArtifactRoutes(app, {
     http: httpDeps,
     uploads: uploadDeps,

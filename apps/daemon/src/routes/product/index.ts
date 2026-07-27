@@ -1,11 +1,12 @@
-// Product routes — workspace, membership, and label endpoints.
+// Product routes — workspace, membership, label, product-item, and
+// product-task endpoints.
 //
 // Registers `POST/GET /api/workspaces`, `GET /api/workspaces/:id`,
-// `POST/GET /api/workspaces/:id/memberships`, `POST/GET /api/labels`, and
-// `PATCH /api/labels/:id` against an Express application. Product item and
-// product task endpoints (Tasks 13/14) append more `app.<method>(...)` calls
-// to this same `registerProductRoutes` function — keep new handlers above the
-// closing brace.
+// `POST/GET /api/workspaces/:id/memberships`, `POST/GET /api/labels`,
+// `PATCH /api/labels/:id`, the product-item lifecycle/owner/labels family
+// under `/api/product-items`, and the product-task CRUD +
+// task↔product-item link/unlink family under `/api/product-tasks` against an
+// Express application.
 //
 // Errors flow through two helpers:
 //   - `sendApiError(res, status, code, message)` for direct validation
@@ -20,13 +21,16 @@ import { randomUUID } from 'node:crypto';
 import type { Application, Request, Response } from 'express';
 import type { Database as SqliteDb } from 'better-sqlite3';
 import type {
+  DeliveryTargetKind,
   ProductItem,
   ProductItemKind,
   ProductItemLifecycleState,
   ProductTaskPriority,
+  ProductTaskStatus,
 } from '@open-design/product';
 import {
   assertActivate,
+  assertCanLink,
   assertClose,
   assertRestore,
   assignProductTaskReadableNumber,
@@ -43,6 +47,7 @@ import {
   getWorkspace,
   getProductItemDetail,
   getProductItemSummary,
+  getProductTask,
   insertBug,
   insertLabel,
   insertMembership,
@@ -56,13 +61,17 @@ import {
   listMemberships,
   listProductItemTasks,
   listProductItems,
+  listProductTasks,
+  listTaskProductItems,
   listWorkspaces,
   nextReadableNumber,
   setProductItemLabels,
   setProductItemOwner,
+  unlinkTaskProductItem,
   updateBugDetail,
   updateLabel,
   updateProductItemLifecycle,
+  updateProductTask,
   updateRequirementDetail,
 } from '../../db-product.js';
 
@@ -1058,6 +1067,342 @@ export function registerProductRoutes(app: Application, deps: ProductRoutesDeps)
         res.status(201).json({
           requirement: { id: requirementId, readableNumber: reqSummary.readableNumber },
         });
+      } catch (err) {
+        sendDomainError(res, err);
+      }
+    },
+  );
+
+  // ---------- product-tasks ----------
+  //
+  // Task CRUD + task↔product-item link/unlink/list. The link endpoint runs
+  // `assertCanLink` (at most one requirement + one bug per task) BEFORE
+  // touching storage; the storage-layer `UNIQUE(task_id, kind)` constraint is
+  // a backstop that surfaces as a 409 PRODUCT_ITEM_ASSOCIATION_CONFLICT if a
+  // race slips past the pre-check. Cross-workspace product items are not
+  // visible to the workspace-scoped lookup, so they surface as 404
+  // PRODUCT_ITEM_NOT_FOUND — cleanest mapping for "foreign id".
+
+  app.post('/api/product-tasks', (req: Request, res: Response) => {
+    try {
+      const ctx = resolveProductContext(req, db);
+      if (!ctx.membershipId) {
+        sendApiError(
+          res,
+          400,
+          'MEMBERSHIP_NOT_FOUND',
+          'membership required to create a task',
+        );
+        return;
+      }
+      const title = String(req.body?.title ?? '').trim();
+      if (!title) {
+        sendApiError(res, 400, 'BAD_REQUEST', 'title is required');
+        return;
+      }
+      const priority =
+        typeof req.body?.priority === 'string'
+          ? (req.body.priority as ProductTaskPriority)
+          : undefined;
+      const ownerMembershipIdRaw = req.body?.ownerMembershipId;
+      const ownerMembershipId =
+        typeof ownerMembershipIdRaw === 'string' ? ownerMembershipIdRaw : null;
+      if (
+        ownerMembershipId
+        && !getMembership(db, ctx.workspaceId, ownerMembershipId)
+      ) {
+        sendApiError(
+          res,
+          409,
+          'CROSS_WORKSPACE_DENIED',
+          'owner membership is not in this workspace',
+        );
+        return;
+      }
+      const deliveryTargetKindRaw = req.body?.deliveryTargetKind;
+      const deliveryTargetKind =
+        typeof deliveryTargetKindRaw === 'string'
+          ? (deliveryTargetKindRaw as DeliveryTargetKind)
+          : null;
+      const input: {
+        workspaceId: string;
+        creatorMembershipId: string;
+        title: string;
+        readableNumber: string;
+        priority?: ProductTaskPriority;
+        ownerMembershipId?: string | null;
+        deliveryTargetKind?: DeliveryTargetKind | null;
+        deliveryTarget?: string;
+        acceptanceCriteria?: string;
+      } = {
+        workspaceId: ctx.workspaceId,
+        creatorMembershipId: ctx.membershipId,
+        title,
+        readableNumber: assignProductTaskReadableNumber(
+          nextReadableNumber(db, ctx.workspaceId, 'task'),
+        ),
+      };
+      if (priority) input.priority = priority;
+      if (ownerMembershipId !== null) input.ownerMembershipId = ownerMembershipId;
+      if (deliveryTargetKind !== null) input.deliveryTargetKind = deliveryTargetKind;
+      if (typeof req.body?.deliveryTarget === 'string') {
+        input.deliveryTarget = req.body.deliveryTarget;
+      }
+      if (typeof req.body?.acceptanceCriteria === 'string') {
+        input.acceptanceCriteria = req.body.acceptanceCriteria;
+      }
+      const { id } = insertProductTask(db, input);
+      res.status(201).json({ productTask: getProductTask(db, ctx.workspaceId, id) });
+    } catch (err) {
+      sendDomainError(res, err);
+    }
+  });
+
+  app.get('/api/product-tasks', (req: Request, res: Response) => {
+    try {
+      const ctx = resolveProductContext(req, db);
+      res.json({ productTasks: listProductTasks(db, ctx.workspaceId) });
+    } catch (err) {
+      sendDomainError(res, err);
+    }
+  });
+
+  app.get('/api/product-tasks/:id', (req: Request, res: Response) => {
+    try {
+      const ctx = resolveProductContext(req, db);
+      const task = getProductTask(db, ctx.workspaceId, String(req.params.id));
+      if (!task) {
+        sendApiError(res, 404, 'PRODUCT_TASK_NOT_FOUND', 'task not found');
+        return;
+      }
+      res.json({ productTask: task });
+    } catch (err) {
+      sendDomainError(res, err);
+    }
+  });
+
+  app.patch('/api/product-tasks/:id', (req: Request, res: Response) => {
+    try {
+      const ctx = resolveProductContext(req, db);
+      const id = String(req.params.id);
+      const version = Number(req.body?.version);
+      if (!Number.isFinite(version) || version < 1) {
+        sendApiError(res, 400, 'BAD_REQUEST', 'version is required');
+        return;
+      }
+      // Verify the task exists in this workspace BEFORE attempting the
+      // optimistic update so we can disambiguate 404 vs 409 after the throw.
+      const existing = getProductTask(db, ctx.workspaceId, id);
+      if (!existing) {
+        sendApiError(res, 404, 'PRODUCT_TASK_NOT_FOUND', 'task not found');
+        return;
+      }
+      const ownerMembershipIdRaw = req.body?.ownerMembershipId;
+      const patch: {
+        version: number;
+        title?: string;
+        status?: ProductTaskStatus;
+        priority?: ProductTaskPriority;
+        ownerMembershipId?: string | null;
+        deliveryTargetKind?: DeliveryTargetKind | null;
+        deliveryTarget?: string;
+        acceptanceCriteria?: string;
+      } = { version };
+      if (typeof req.body?.title === 'string') patch.title = req.body.title;
+      if (typeof req.body?.status === 'string') {
+        patch.status = req.body.status as ProductTaskStatus;
+      }
+      if (typeof req.body?.priority === 'string') {
+        patch.priority = req.body.priority as ProductTaskPriority;
+      }
+      if (req.body?.ownerMembershipId !== undefined) {
+        patch.ownerMembershipId =
+          typeof req.body.ownerMembershipId === 'string'
+            ? req.body.ownerMembershipId
+            : null;
+      }
+      if (req.body?.deliveryTargetKind !== undefined) {
+        patch.deliveryTargetKind =
+          typeof req.body.deliveryTargetKind === 'string'
+            ? (req.body.deliveryTargetKind as DeliveryTargetKind)
+            : null;
+      }
+      if (typeof req.body?.deliveryTarget === 'string') {
+        patch.deliveryTarget = req.body.deliveryTarget;
+      }
+      if (typeof req.body?.acceptanceCriteria === 'string') {
+        patch.acceptanceCriteria = req.body.acceptanceCriteria;
+      }
+      if (
+        patch.ownerMembershipId
+        && !getMembership(db, ctx.workspaceId, patch.ownerMembershipId)
+      ) {
+        sendApiError(
+          res,
+          409,
+          'CROSS_WORKSPACE_DENIED',
+          'owner membership is not in this workspace',
+        );
+        return;
+      }
+      try {
+        updateProductTask(db, ctx.workspaceId, id, patch);
+      } catch {
+        // updateProductTask throws when the version/workspace/id triple
+        // matches 0 rows. We already confirmed the task exists in this
+        // workspace, so a 0-row match must be a stale version.
+        sendApiError(
+          res,
+          409,
+          'CONFLICT',
+          'product task version conflict',
+          { details: { currentVersion: existing.version } },
+        );
+        return;
+      }
+      res.json({ productTask: getProductTask(db, ctx.workspaceId, id) });
+    } catch (err) {
+      sendDomainError(res, err);
+    }
+  });
+
+  app.post(
+    '/api/product-tasks/:id/product-items',
+    (req: Request, res: Response) => {
+      try {
+        const ctx = resolveProductContext(req, db);
+        if (!ctx.membershipId) {
+          sendApiError(
+            res,
+            400,
+            'MEMBERSHIP_NOT_FOUND',
+            'membership required to link a product item',
+          );
+          return;
+        }
+        const task = getProductTask(db, ctx.workspaceId, String(req.params.id));
+        if (!task) {
+          sendApiError(res, 404, 'PRODUCT_TASK_NOT_FOUND', 'task not found');
+          return;
+        }
+        const productItemId =
+          typeof req.body?.productItemId === 'string' ? req.body.productItemId : '';
+        if (!productItemId) {
+          sendApiError(res, 400, 'BAD_REQUEST', 'productItemId is required');
+          return;
+        }
+        const kind =
+          typeof req.body?.kind === 'string'
+            ? (req.body.kind as ProductItemKind)
+            : undefined;
+        if (kind !== 'requirement' && kind !== 'bug') {
+          sendApiError(res, 400, 'BAD_REQUEST', 'kind must be requirement or bug');
+          return;
+        }
+        // Workspace-scoped lookup — foreign-workspace ids simply miss → 404.
+        const target = getProductItemSummary(db, ctx.workspaceId, productItemId);
+        if (!target) {
+          sendApiError(
+            res,
+            404,
+            'PRODUCT_ITEM_NOT_FOUND',
+            'product item not found in this workspace',
+          );
+          return;
+        }
+        // Pre-check the at-most-one-per-kind invariant. assertCanLink throws
+        // ProductItemAssociationConflictError (second same-kind) or
+        // CrossWorkspaceDeniedError (workspace mismatch) — both surface via
+        // sendDomainError. The workspace match is structurally true here
+        // (both lookups were workspace-scoped), but assertCanLink is the
+        // canonical gate, so we call it for parity with the spec.
+        const existing = listTaskProductItems(db, ctx.workspaceId, task.id).map(
+          (l) => ({
+            kind: l.kind,
+            productItemId: l.productItemId,
+            productItemWorkspaceId: ctx.workspaceId,
+          }),
+        );
+        try {
+          assertCanLink(
+            { workspaceId: ctx.workspaceId, id: task.id },
+            existing,
+            kind,
+            { workspaceId: ctx.workspaceId, productItemId: target.id },
+          );
+        } catch (e) {
+          sendDomainError(res, e);
+          return;
+        }
+        try {
+          linkTaskProductItem(db, {
+            workspaceId: ctx.workspaceId,
+            taskId: task.id,
+            productItemId: target.id,
+            kind,
+            creatorMembershipId: ctx.membershipId,
+          });
+        } catch (err) {
+          // UNIQUE(task_id, kind) backstop — a concurrent same-kind link won
+          // the race between our pre-check and the INSERT.
+          const anyErr = err as { message?: string };
+          if (/unique/i.test(anyErr.message ?? '')) {
+            sendApiError(
+              res,
+              409,
+              'PRODUCT_ITEM_ASSOCIATION_CONFLICT',
+              `task already references a ${kind}`,
+            );
+            return;
+          }
+          throw err;
+        }
+        res.status(201).json({ ok: true });
+      } catch (err) {
+        sendDomainError(res, err);
+      }
+    },
+  );
+
+  app.get(
+    '/api/product-tasks/:id/product-items',
+    (req: Request, res: Response) => {
+      try {
+        const ctx = resolveProductContext(req, db);
+        const task = getProductTask(db, ctx.workspaceId, String(req.params.id));
+        if (!task) {
+          sendApiError(res, 404, 'PRODUCT_TASK_NOT_FOUND', 'task not found');
+          return;
+        }
+        res.json({
+          productItems: listTaskProductItems(db, ctx.workspaceId, task.id),
+        });
+      } catch (err) {
+        sendDomainError(res, err);
+      }
+    },
+  );
+
+  app.delete(
+    '/api/product-tasks/:id/product-items/:productItemId',
+    (req: Request, res: Response) => {
+      try {
+        const ctx = resolveProductContext(req, db);
+        const task = getProductTask(db, ctx.workspaceId, String(req.params.id));
+        if (!task) {
+          sendApiError(res, 404, 'PRODUCT_TASK_NOT_FOUND', 'task not found');
+          return;
+        }
+        // `unlinkTaskProductItem` is a no-op if the link does not exist; the
+        // route returns 200 either way since DELETE is idempotent on the
+        // absent case.
+        unlinkTaskProductItem(
+          db,
+          ctx.workspaceId,
+          task.id,
+          String(req.params.productItemId),
+        );
+        res.json({ ok: true });
       } catch (err) {
         sendDomainError(res, err);
       }
