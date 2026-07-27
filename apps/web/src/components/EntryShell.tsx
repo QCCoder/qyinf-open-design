@@ -137,6 +137,7 @@ import {
 } from './EntrySettingsMenu';
 import { NewProjectModal } from './NewProjectModal';
 import { PluginsView } from './PluginsView';
+import { ProductItemsView } from './ProductItemsView';
 import type { CreateInput, CreateTab, ImportClaudeDesignOutcome } from './NewProjectPanel';
 import type { PluginLoopSubmit } from './PluginLoopHome';
 import {
@@ -1142,18 +1143,17 @@ export function EntryShell({
                 connectorsLoading={connectorsLoading}
               />
             </div>
-            {/* I-001 product item/task architecture — Task 16 mounts the
-                placeholder panes so the nav rail is testable end-to-end.
-                Tasks 17–19 replace these with ProductItemsView /
-                ProductItemDetailView / ProductTasksView. The panes stay
-                mounted and toggle visibility like the other entry views,
-                so the eventual swap is a 1:1 replacement. */}
+            {/* I-001 product item/task architecture. Task 16 mounted the
+                placeholder; Task 17 swaps in ProductItemsView for the list
+                destination. Task 18 will lift `renderItemDetail` out into
+                ProductItemDetailView; Task 19 replaces the 'product-tasks'
+                placeholder below. */}
             <div data-testid="entry-view-product-items" data-active={view === 'product-items' ? 'true' : 'false'} {...inactiveViewProps(view === 'product-items')}>
               <div className="entry-section">
                 <header className="entry-section__head">
                   <h1 className="entry-section__title">{t('productItems.title')}</h1>
                 </header>
-                <p>{t('productItems.title')}</p>
+                <ProductItemsView />
               </div>
             </div>
             <div data-testid="entry-view-product-tasks" data-active={view === 'product-tasks' ? 'true' : 'false'} {...inactiveViewProps(view === 'product-tasks')}>

@@ -1018,6 +1018,38 @@ export interface Dict {
   'productItems.lifecycle.closed': string;
   'productItems.lifecycle.archived': string;
   'productItems.closeHintNoTaskChange': string;
+  // Task 17 — list view strings. Filter labels, empty/error states, the
+  // create dialog, and the column headers shown when an item is selected
+  // from the list. Real detail view (Task 18) reuses these where useful.
+  'productItems.kind.requirement': string;
+  'productItems.kind.bug': string;
+  'productItems.kindAll': string;
+  'productItems.lifecycleAll': string;
+  'productItems.filterKind': string;
+  'productItems.filterLifecycle': string;
+  'productItems.filterOwner': string;
+  'productItems.filterLabel': string;
+  'productItems.ownerAll': string;
+  'productItems.labelAll': string;
+  'productItems.ownerNone': string;
+  'productItems.refresh': string;
+  'productItems.searchPlaceholder': string;
+  'productItems.empty': string;
+  'productItems.error': string;
+  'productItems.loading': string;
+  'productItems.noMembership': string;
+  'productItems.createDialogOpen': string;
+  'productItems.createRequirementTitle': string;
+  'productItems.createBugTitle': string;
+  'productItems.createRequirementGoalLabel': string;
+  'productItems.createRequirementGoalPlaceholder': string;
+  'productItems.createBugSymptomLabel': string;
+  'productItems.createBugSymptomPlaceholder': string;
+  'productItems.createSubmit': string;
+  'productItems.detailSelectHint': string;
+  'productItems.detailLoading': string;
+  'productItems.taskCount': string;
+  'productItems.updatedAt': string;
   'productTasks.title': string;
   'workspaceTabs.project': string;
   'workspaceTabs.pluginDetails': string;

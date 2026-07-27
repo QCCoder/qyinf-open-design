@@ -1,0 +1,326 @@
+/* ProductItemsView — list + filters + create dialog. Reuses global design
+   tokens (var(--border), var(--bg-panel), etc.) so it picks up theme changes
+   without its own palette. Layout: top toolbar (filters + create), two-column
+   split (list / detail placeholder) on wide viewports, stacked on narrow. */
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolbarTitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  color: var(--text-strong);
+  flex: 0 0 auto;
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.search {
+  flex: 1 1 240px;
+  min-width: 180px;
+  max-width: 320px;
+}
+
+.filterSelect {
+  min-width: 140px;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+@media (min-width: 1100px) {
+  .body {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+
+.listCard {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.listHead {
+  display: grid;
+  grid-template-columns: 96px 1fr 120px 120px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 96px 1fr 120px 120px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  transition: background-color var(--dur-exit) var(--ease-out);
+}
+
+.row:hover {
+  background: var(--bg-hover-soft, rgba(0, 0, 0, 0.03));
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.rowSelected {
+  background: var(--bg-active-soft, rgba(0, 0, 0, 0.04));
+}
+
+.rowNumber {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--text-strong);
+  font-size: 13px;
+}
+
+.rowTitle {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rowTitleText {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowKindBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.kindBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  background: var(--bg-elevated, transparent);
+}
+
+.kindBug {
+  color: #b94a48;
+  border-color: rgba(185, 74, 72, 0.3);
+  background: rgba(185, 74, 72, 0.08);
+}
+
+.kindRequirement {
+  color: #2a6496;
+  border-color: rgba(42, 100, 150, 0.3);
+  background: rgba(42, 100, 150, 0.08);
+}
+
+.labelChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 500;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.lifecycleBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  background: transparent;
+}
+
+.lifecycleBadgeDraft {
+  color: var(--text-muted);
+}
+
+.lifecycleBadgeActive {
+  color: #2a6496;
+  border-color: rgba(42, 100, 150, 0.3);
+  background: rgba(42, 100, 150, 0.08);
+}
+
+.lifecycleBadgeClosed {
+  color: #6b6b6b;
+  border-color: transparent;
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.lifecycleBadgeArchived {
+  color: #888;
+  border-color: transparent;
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.ownerText {
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ownerNone {
+  font-style: italic;
+  opacity: 0.7;
+}
+
+/* ---------- empty / loading / error ---------- */
+
+.placeholderRow {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.errorRow {
+  padding: 20px 16px;
+  color: #b94a48;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* ---------- detail placeholder pane (Task 18 drops in the real view) ---------- */
+
+.detailCard {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
+  padding: 18px;
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.detailTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.detailMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.detailBody {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+
+.detailLoading {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.detailPlaceholder {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+/* ---------- create dialog ---------- */
+
+.dialog {
+  width: 100%;
+  max-width: 520px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dialogTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fieldLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.noMembership {
+  padding: 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
+}
