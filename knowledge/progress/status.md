@@ -1,33 +1,27 @@
 # 当前状态
 
-- 更新时间：2026-07-23
-- 当前阶段：完整系统设计统一审核
+- 更新时间：2026-07-27
+- 当前状态：产品模型与 Knowledge 设计已完成书面重整，等待实施启动
 - 应用代码状态：尚未开始
-- 当前门禁：等待产品负责人一次性审核编号系统设计
+- 当前门禁：以已批准的 ProductItem、Task 与 Project Studio 边界为实施基线
 
-## 已完成
+## 已确认的设计结论
 
-- 已确认产品采用公网 SaaS 形态。
-- 已确认整体 Fork Open Design 并独立演进，不采用拼接方案。
-- 已确认 Workspace、统一 Task、主聊天、Git 资源、Knowledge、Skill、自动触发和 Interaction 的核心模型。
-- 已完成完整产品设计文档。
-- 已确认详细实施 Plan 采用任务开始时即时生成的方式，不提前维护容易过期的长计划。
-- 已建立本 Knowledge 基线目录。
-- 已完成 `design/00-index.md` 至 `12-verification-and-migration.md` 的完整系统设计草案。
-- 已将旧 Plan 中稳定的 Project、UI、原型和验收约束提炼进系统设计，未保留易过期代码片段。
+- Requirement 和 Bug 是产品事项，拥有结构化详情、决定、原型引用、关联 Tasks 与聚合进度；Task 是独立、可执行、可验收的工作单元。
+- 一个产品事项可以拆分多个 Tasks；每个 AI Task 绑定一个 Project 和一条专属 Conversation。
+- Task Studio 是 Task 的业务外壳，中心复用既有 Project Studio 组件与数据，不复制聊天、文件或 Artifact。
+- Project 保持独立入口，可无代码、无 Git、无部署权限地使用 Conversation、文件、Artifact、Skill 和 AI CLI。
+- Task Context 与 Task commands 是 Skill 接入边界；Task Service 持有状态、验收、完成和审计权。
+- 完成由 Task 的交付目标、结果和验收证据决定；生产合并、部署、验证与回滚是完整能力，默认需要人工批准。
+- Knowledge 是审核后的 Git 真相；Proposal 由已接受决定、Artifact、Bug 验证、交付证据或显式请求触发。
+- Automation 只能辅助 Task 创建/分派、Run、Interaction 和外部结果观察，且受 Workspace Policy 控制，不定义独立状态模型。
 
-## 正在进行
+## 下一步（依赖顺序）
 
-- 产品负责人统一审核完整系统设计、P0 需求和第一版原型范围。
-- 审核反馈继续写入 Knowledge，不依赖历史聊天。
+1. 产品事项与 Task 信息架构。
+2. Task Studio / Project Studio 组合证明。
+3. Task Context 与 command Contract。
+4. 持久化与授权。
+5. 完整验收流程。
 
-## 下一步
-
-产品负责人确认完整系统设计后，先记录审核结论，再开始 `P-001 原型信息架构复核`。在此之前，不创建应用代码、不连接真实服务、不启动完整 SaaS 里程碑开发。
-
-## 不阻塞系统设计审核的实施参数
-
-- 产品正式名称和品牌身份由上线准备任务确定。
-- 首期 Git Provider Adapter 的具体落地顺序由资源里程碑确定，Contract 保持 Provider 中立。
-- 套餐价格、默认预算和 Worker 配额数值由运营与压测结果确定，Policy 模型已经覆盖。
-- 企业微信采用自建应用处理交互、群机器人只做通知；企业配置在集成里程碑确定。
+每项开始时读取相关 Knowledge、当前代码和模块 `AGENTS.md`，生成即时实施 Plan，完成后记录验证结果与偏差。当前不创建超范围应用代码、不连接真实服务，也不将旧的流程中心设计视为已确认。
