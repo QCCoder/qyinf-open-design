@@ -17,6 +17,7 @@ import {
 import type { LiveArtifact, LiveArtifactCreateInput, LiveArtifactUpdateInput } from './api/live-artifacts';
 import { DEFAULT_MEDIA_EXECUTION_POLICY } from './api/media';
 import type { HealthResponse } from './api/registry';
+import type { Label, ProductItemDetail } from './api/product-items';
 import type { Membership, Workspace } from './api/workspaces';
 import type { ApiErrorResponse, ApiValidationErrorDetails } from './errors';
 import type { ChatSseEvent } from './sse/chat';
@@ -340,4 +341,63 @@ export const exampleMembership: Membership = {
   role: 'developer',
   status: 'active',
   createdAt: 0,
+};
+
+export const exampleLabel: Label = {
+  id: 'lbl_example',
+  workspaceId: 'ws_example',
+  name: 'p0',
+  color: '#f00',
+  disabled: false,
+};
+
+export const exampleRequirement: ProductItemDetail = {
+  id: 'pi_req',
+  workspaceId: 'ws_example',
+  kind: 'requirement',
+  readableNumber: 'REQ-1',
+  creatorMembershipId: 'mem_example',
+  ownerMembershipId: 'mem_example',
+  lifecycleState: 'draft',
+  resolution: null,
+  closedAt: null,
+  archivedAt: null,
+  labels: [],
+  version: 1,
+  createdAt: 0,
+  updatedAt: 0,
+  requirement: {
+    goal: 'Ship I-001',
+    background: null,
+    acceptanceCriteria: 'Contract verified',
+    decisions: [],
+  },
+  bug: null,
+  taskSummary: { total: 0, byStatus: {} },
+};
+
+export const exampleBug: ProductItemDetail = {
+  id: 'pi_bug',
+  workspaceId: 'ws_example',
+  kind: 'bug',
+  readableNumber: 'BUG-1',
+  creatorMembershipId: 'mem_example',
+  ownerMembershipId: 'mem_example',
+  lifecycleState: 'active',
+  resolution: null,
+  closedAt: null,
+  archivedAt: null,
+  labels: [exampleLabel],
+  version: 1,
+  createdAt: 0,
+  updatedAt: 0,
+  requirement: null,
+  bug: {
+    symptom: 'crash on open',
+    environment: 'mac',
+    reproduction: 'open app',
+    expectedBehavior: 'no crash',
+    verification: null,
+  },
+  taskSummary: { total: 0, byStatus: {} },
 };

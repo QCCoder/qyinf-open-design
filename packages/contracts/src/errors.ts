@@ -58,6 +58,18 @@ export const API_ERROR_CODES = [
   // than silently disabling the agent-specific watchdog.
   'AGENT_RUNTIME_DEF_INVALID',
   'PROJECT_NOT_FOUND',
+  // Product item / product task / workspace membership errors.
+  // Returned by the /api/product-items, /api/product-tasks, /api/workspaces,
+  // and /api/labels routes.
+  'PRODUCT_ITEM_NOT_FOUND',
+  'PRODUCT_TASK_NOT_FOUND',
+  'LABEL_NOT_FOUND',
+  'PRODUCT_ITEM_OWNER_REQUIRED',
+  'PRODUCT_ITEM_LIFECYCLE_INVALID',
+  'PRODUCT_ITEM_ASSOCIATION_CONFLICT',
+  'WORKSPACE_NOT_FOUND',
+  'MEMBERSHIP_NOT_FOUND',
+  'CROSS_WORKSPACE_DENIED',
   // Handoff (`POST /api/projects/:id/handoff`): the requested conversation
   // is not in the project, or has no messages to synthesize a handoff from.
   'CONVERSATION_NOT_FOUND',
