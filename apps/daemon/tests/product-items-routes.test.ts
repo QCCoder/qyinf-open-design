@@ -4,6 +4,10 @@ import http from 'node:http';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type {
+  ProductItemDetailResponse,
+  ProductItemListResponse,
+} from '@open-design/contracts';
 import { closeDatabase, openDatabase } from '../src/db.js';
 import { migrateProductTables } from '../src/db-product.js';
 import { registerProductRoutes } from '../src/routes/product/index.js';
@@ -57,9 +61,6 @@ interface ProductItemResponse {
     } | null;
     taskSummary: { total: number; byStatus: Record<string, number> };
   };
-}
-interface ProductItemListResponse {
-  productItems: ProductItemResponse['productItem'][];
 }
 interface ProductItemTasksResponse {
   tasks: Array<{ id: string; readableNumber: string; title: string; status: string }>;
@@ -487,5 +488,83 @@ describe('product item routes', () => {
       body: JSON.stringify({ kind: 'requirement', goal: 'X' }),
     });
     expect(r.status).toBe(400);
+  });
+
+  // ---------- Final-review fix wave: wire-shape regressions ----------
+  //
+  // These tests import the contract response types directly so a future
+  // drift between daemon wire shape and `@open-design/contracts` fails to
+  // compile here, and assert the runtime presence of the fields the prior
+  // drifts removed (`labels` on LIST rows, `decisions` on requirement detail).
+
+  it('LIST response matches ProductItemListResponse and every row has labels: Label[]', async () => {
+    const ctxA = { 'x-od-membership-id': memCreatorA };
+
+    // Create a label, then a requirement with that label attached.
+    const labelResp = await fetch(`${baseUrl}/api/labels`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...ctxA },
+      body: JSON.stringify({ name: 'wire-shape', color: '#080' }),
+    });
+    expect(labelResp.status).toBe(201);
+    const label = (await labelResp.json()) as { label: { id: string; name: string } };
+
+    const created = await createRequirement(ctxA, {
+      goal: 'G-wire-shape',
+      labelIds: [label.label.id],
+    });
+    expect(created.status).toBe(201);
+    const labeledId = (created.json as ProductItemResponse).productItem.id;
+
+    // Also create a requirement with NO labels so we verify the field is
+    // present even when empty.
+    const bare = await createRequirement(ctxA, { goal: 'G-wire-shape-bare' });
+    expect(bare.status).toBe(201);
+    const bareId = (bare.json as ProductItemResponse).productItem.id;
+
+    const r = await fetch(`${baseUrl}/api/product-items`, { headers: ctxA });
+    expect(r.status).toBe(200);
+    // Cast through the CONTRACT type — if a future drift renames or removes
+    // `productItems` / `labels`, this stops compiling.
+    const json = (await r.json()) as ProductItemListResponse;
+
+    // Every row must carry an array-typed `labels`. The prior drift left the
+    // field undefined and the web's `.map`/`.some` on it threw at runtime.
+    expect(Array.isArray(json.productItems)).toBe(true);
+    expect(json.productItems.length).toBeGreaterThan(0);
+    for (const item of json.productItems) {
+      expect(Array.isArray(item.labels)).toBe(true);
+    }
+
+    // The labeled row surfaces with its label; the bare row surfaces as [].
+    const labeled = json.productItems.find((p) => p.id === labeledId);
+    const bareRow = json.productItems.find((p) => p.id === bareId);
+    expect(labeled?.labels.map((l) => l.id)).toContain(label.label.id);
+    expect(bareRow?.labels).toEqual([]);
+  });
+
+  it('DETAIL response matches ProductItemDetailResponse with decisions: Decision[] (not decisionsJson)', async () => {
+    const ctxA = { 'x-od-membership-id': memCreatorA };
+    const created = await createRequirement(ctxA, { goal: 'G-decisions' });
+    const id = (created.json as ProductItemResponse).productItem.id;
+
+    const r = await fetch(`${baseUrl}/api/product-items/${id}`, { headers: ctxA });
+    expect(r.status).toBe(200);
+    // Cast through the CONTRACT type — `decisionsJson` does NOT exist on
+    // `RequirementDetail`, so any future relapse stops compiling.
+    const json = (await r.json()) as ProductItemDetailResponse;
+
+    expect(json.productItem.kind).toBe('requirement');
+    expect(json.productItem.requirement).not.toBeNull();
+    // The column defaults to '[]' and decisions are append-only via a path
+    // deferred past I-001, so this is always `[]` today — but it MUST be a
+    // real array, not the raw `decisionsJson` string.
+    expect(Array.isArray(json.productItem.requirement?.decisions)).toBe(true);
+    expect(json.productItem.requirement?.decisions).toEqual([]);
+    // The drift key must be absent from the wire shape.
+    expect(
+      (json.productItem.requirement as unknown as Record<string, unknown>)
+        .decisionsJson,
+    ).toBeUndefined();
   });
 });

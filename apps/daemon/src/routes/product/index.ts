@@ -62,6 +62,7 @@ import {
   listProductItemTasks,
   listProductItems,
   listProductTasks,
+  listTaskProductItemLinks,
   listTaskProductItems,
   listWorkspaces,
   nextReadableNumber,
@@ -1175,7 +1176,15 @@ export function registerProductRoutes(app: Application, deps: ProductRoutesDeps)
         sendApiError(res, 404, 'PRODUCT_TASK_NOT_FOUND', 'task not found');
         return;
       }
-      res.json({ productTask: task });
+      // Contract `ProductTaskDetail extends ProductTask { productItems }`:
+      // the DETAIL response must embed `productItems: TaskProductItemLink[]`
+      // so the web can render linked items without a second round-trip.
+      res.json({
+        productTask: {
+          ...task,
+          productItems: listTaskProductItemLinks(db, ctx.workspaceId, task.id),
+        },
+      });
     } catch (err) {
       sendDomainError(res, err);
     }

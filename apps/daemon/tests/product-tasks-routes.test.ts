@@ -4,6 +4,7 @@ import http from 'node:http';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type { ProductTaskDetailResponse } from '@open-design/contracts';
 import { closeDatabase, openDatabase } from '../src/db.js';
 import { migrateProductTables } from '../src/db-product.js';
 import { registerProductRoutes } from '../src/routes/product/index.js';
@@ -379,5 +380,50 @@ describe('product task routes', () => {
     });
     expect(r.status).toBe(404);
     expect((r.json as ErrorResponse).error.code).toBe('PRODUCT_TASK_NOT_FOUND');
+  });
+
+  // ---------- Final-review fix wave: wire-shape regressions ----------
+  //
+  // Casts through the contract `ProductTaskDetailResponse` so a future drift
+  // on `productItems` / `TaskProductItemLink` fails to compile here, and
+  // asserts the runtime presence the prior drift removed.
+
+  it('GET /api/product-tasks/:id matches ProductTaskDetailResponse with productItems: TaskProductItemLink[]', async () => {
+    const ctxA = { 'x-od-membership-id': memCreatorA };
+    const task = (await createTask(ctxA, { title: 'T-detail-links' })).json as ProductTaskResponse;
+    const reqItem = (
+      await createProductItem(ctxA, { kind: 'requirement', goal: 'G-detail-link' })
+    ).json as ProductItemResponse;
+
+    // Before linking — field is present and empty.
+    const before = await fetch(`${baseUrl}/api/product-tasks/${task.productTask.id}`, {
+      headers: ctxA,
+    });
+    expect(before.status).toBe(200);
+    const beforeJson = (await before.json()) as ProductTaskDetailResponse;
+    expect(Array.isArray(beforeJson.productTask.productItems)).toBe(true);
+    expect(beforeJson.productTask.productItems).toEqual([]);
+
+    // Link a requirement to the task.
+    const linkResp = await linkProductItem(ctxA, task.productTask.id, {
+      productItemId: reqItem.productItem.id,
+      kind: 'requirement',
+    });
+    expect(linkResp.status).toBe(201);
+
+    // After linking — field is present and carries the full TaskProductItemLink
+    // shape (readableNumber + lifecycleState from the JOIN, not just id+kind).
+    const after = await fetch(`${baseUrl}/api/product-tasks/${task.productTask.id}`, {
+      headers: ctxA,
+    });
+    expect(after.status).toBe(200);
+    const afterJson = (await after.json()) as ProductTaskDetailResponse;
+    expect(Array.isArray(afterJson.productTask.productItems)).toBe(true);
+    expect(afterJson.productTask.productItems).toHaveLength(1);
+    const link = afterJson.productTask.productItems[0]!;
+    expect(link.productItemId).toBe(reqItem.productItem.id);
+    expect(link.kind).toBe('requirement');
+    expect(link.readableNumber).toBe(reqItem.productItem.readableNumber);
+    expect(link.lifecycleState).toBe(reqItem.productItem.lifecycleState);
   });
 });

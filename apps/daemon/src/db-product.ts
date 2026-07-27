@@ -11,6 +11,7 @@
 
 import type { Database as SqliteDb } from 'better-sqlite3';
 import type {
+  Decision,
   ProductItemKind,
   ProductItemLifecycleState,
   ProductTaskStatus,
@@ -190,6 +191,31 @@ export function migrateProductTables(db: SqliteDb): void {
 
 function now(): number {
   return Date.now();
+}
+
+/**
+ * Parse a `requirements.decisions_json` column value into a `Decision[]`.
+ * The column defaults to `'[]'` and decisions are append-only via a path
+ * deferred past I-001, so in practice this returns `[]` today. Parse failures
+ * (unexpected shape, malformed JSON) surface as `[]` so a corrupt row never
+ * takes down the wire — the route still returns a usable requirement detail.
+ */
+function parseDecisionsJson(raw: string): Decision[] {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (d): d is Decision =>
+        typeof d === 'object'
+        && d !== null
+        && typeof (d as Decision).id === 'string'
+        && typeof (d as Decision).deciderMembershipId === 'string'
+        && typeof (d as Decision).decidedAt === 'number'
+        && typeof (d as Decision).summary === 'string',
+    );
+  } catch {
+    return [];
+  }
 }
 
 // ---------- workspaces ----------
@@ -481,7 +507,15 @@ const PRODUCT_ITEM_SUMMARY_COLS = `id, workspace_id AS workspaceId, kind,
   owner_membership_id AS ownerMembershipId, lifecycle_state AS lifecycleState,
   version, created_at AS createdAt, updated_at AS updatedAt`;
 
-function normalizeProductItemSummary(row: DbRow): ProductItemSummary {
+/**
+ * Row-shaped summary without `labels` — the product_items table has no labels
+ * column, so a pure row normalizer has nothing to populate. Callers attach
+ * `labels` via `getProductItemLabels` (single) or `getProductItemLabelsBatch`
+ * (list) to produce a contract-shaped `ProductItemSummary`.
+ */
+type ProductItemSummaryBase = Omit<ProductItemSummary, 'labels'>;
+
+function normalizeProductItemSummary(row: DbRow): ProductItemSummaryBase {
   return {
     id: row.id as string,
     workspaceId: row.workspaceId as string,
@@ -504,6 +538,7 @@ export interface ProductItemSummary {
   creatorMembershipId: string;
   ownerMembershipId: string | null;
   lifecycleState: ProductItemLifecycleState;
+  labels: ProductItemLabelRef[];
   version: number;
   createdAt: number;
   updatedAt: number;
@@ -526,7 +561,7 @@ export interface ProductItemDetail extends ProductItemSummary {
     goal: string;
     background: string | null;
     acceptanceCriteria: string | null;
-    decisionsJson: string;
+    decisions: Decision[];
   } | null;
   bug: {
     symptom: string;
@@ -632,7 +667,53 @@ export function getProductItemSummary(
       `SELECT ${PRODUCT_ITEM_SUMMARY_COLS} FROM product_items WHERE workspace_id = ? AND id = ?`,
     )
     .get(workspaceId, id) as DbRow | undefined;
-  return row ? normalizeProductItemSummary(row) : undefined;
+  if (!row) return undefined;
+  return {
+    ...normalizeProductItemSummary(row),
+    labels: getProductItemLabels(db, workspaceId, id),
+  };
+}
+
+/**
+ * Batch variant of `getProductItemLabels`: loads labels for many product item
+ * ids in two queries (one for the link rows, one for the labels) instead of
+ * one-per-item. Used by `listProductItems` so the LIST endpoint can attach
+ * `labels: Label[]` to every row without going N+1.
+ *
+ * Returns a Map keyed by `productItemId`; ids with no labels map to `[]`.
+ */
+function getProductItemLabelsBatch(
+  db: SqliteDb,
+  workspaceId: string,
+  ids: string[],
+): Map<string, ProductItemLabelRef[]> {
+  const out = new Map<string, ProductItemLabelRef[]>();
+  if (ids.length === 0) return out;
+  for (const id of ids) out.set(id, []);
+  const placeholders = ids.map(() => '?').join(',');
+  const rows = db
+    .prepare(
+      `SELECT pil.product_item_id AS productItemId,
+              l.id, l.workspace_id AS workspaceId, l.name, l.color, l.disabled
+         FROM product_item_labels pil
+         JOIN workspace_labels l ON l.id = pil.label_id
+        WHERE l.workspace_id = ?
+          AND pil.product_item_id IN (${placeholders})`,
+    )
+    .all(workspaceId, ...ids) as DbRow[];
+  for (const row of rows) {
+    const itemId = row.productItemId as string;
+    const entry = out.get(itemId);
+    if (!entry) continue;
+    entry.push({
+      id: row.id as string,
+      workspaceId: row.workspaceId as string,
+      name: row.name as string,
+      color: (row.color as string | null) ?? null,
+      disabled: Number(row.disabled) === 1,
+    });
+  }
+  return out;
 }
 
 export function getProductItemDetail(
@@ -642,21 +723,6 @@ export function getProductItemDetail(
 ): ProductItemDetail | undefined {
   const base = getProductItemSummary(db, workspaceId, id);
   if (!base) return undefined;
-  const labels = db
-    .prepare(
-      `SELECT l.id, l.workspace_id AS workspaceId, l.name, l.color, l.disabled
-       FROM workspace_labels l
-       JOIN product_item_labels pil ON pil.label_id = l.id
-       WHERE pil.product_item_id = ?`,
-    )
-    .all(id) as DbRow[];
-  const labelRefs: ProductItemLabelRef[] = labels.map((row) => ({
-    id: row.id as string,
-    workspaceId: row.workspaceId as string,
-    name: row.name as string,
-    color: (row.color as string | null) ?? null,
-    disabled: Number(row.disabled) === 1,
-  }));
   const requirement =
     base.kind === 'requirement'
       ? (db
@@ -691,7 +757,7 @@ export function getProductItemDetail(
     .all(id) as DbRow[];
   return {
     ...base,
-    labels: labelRefs,
+    labels: base.labels,
     resolution: (resolutionRow.resolution as string | null) ?? null,
     closedAt:
       resolutionRow.closedAt == null ? null : Number(resolutionRow.closedAt),
@@ -705,7 +771,13 @@ export function getProductItemDetail(
           background: (requirement.background as string | null) ?? null,
           acceptanceCriteria:
             (requirement.acceptanceCriteria as string | null) ?? null,
-          decisionsJson: (requirement.decisionsJson as string) ?? '[]',
+          // `decisions_json` defaults to '[]' and is append-only via a path
+          // deferred past I-001, so the column is always '[]' here. Parse
+          // defensively so a corrupt row surfaces as an empty list rather than
+          // a TypeError on the wire.
+          decisions: parseDecisionsJson(
+            (requirement.decisionsJson as string | null | undefined) ?? '[]',
+          ),
         }
       : null,
     bug: bug
@@ -746,7 +818,19 @@ export function listProductItems(
   }
   sql += ` ORDER BY updated_at DESC`;
   const rows = db.prepare(sql).all(...args) as DbRow[];
-  return rows.map(normalizeProductItemSummary);
+  const summaries = rows.map(normalizeProductItemSummary);
+  // Attach `labels: Label[]` to every row so the LIST response matches the
+  // `ProductItemSummary` contract. Batch the lookup so a workspace with N
+  // items costs 2 queries, not N+1.
+  const labelsByItemId = getProductItemLabelsBatch(
+    db,
+    workspaceId,
+    summaries.map((s) => s.id),
+  );
+  return summaries.map((s) => ({
+    ...s,
+    labels: labelsByItemId.get(s.id) ?? [],
+  }));
 }
 
 export function updateProductItemLifecycle(
@@ -1346,6 +1430,39 @@ export function listTaskProductItems(
   return rows.map((row) => ({
     productItemId: row.productItemId as string,
     kind: row.kind as ProductItemKind,
+  }));
+}
+
+/**
+ * List the product items linked to a task with their contract-shaped
+ * `TaskProductItemLink` fields (`productItemId`, `kind`, `readableNumber`,
+ * `lifecycleState`). Used by `GET /api/product-tasks/:id` so the task DETAIL
+ * response embeds the `productItems: TaskProductItemLink[]` the contract
+ * requires and the web reads directly.
+ *
+ * JOINs `product_items` for `readable_number` + `lifecycle_state`, scoped to
+ * the workspace. Returns `[]` if the task does not exist or has no links.
+ */
+export function listTaskProductItemLinks(
+  db: SqliteDb,
+  workspaceId: string,
+  taskId: string,
+): { productItemId: string; kind: ProductItemKind; readableNumber: string; lifecycleState: ProductItemLifecycleState }[] {
+  const rows = db
+    .prepare(
+      `SELECT l.product_item_id AS productItemId, l.kind,
+              p.readable_number AS readableNumber,
+              p.lifecycle_state AS lifecycleState
+         FROM task_product_items l
+         JOIN product_items p ON p.id = l.product_item_id
+        WHERE l.workspace_id = ? AND l.task_id = ?`,
+    )
+    .all(workspaceId, taskId) as DbRow[];
+  return rows.map((row) => ({
+    productItemId: row.productItemId as string,
+    kind: row.kind as ProductItemKind,
+    readableNumber: row.readableNumber as string,
+    lifecycleState: row.lifecycleState as ProductItemLifecycleState,
   }));
 }
 
