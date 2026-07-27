@@ -13,6 +13,9 @@ import type { Database as SqliteDb } from 'better-sqlite3';
 import type {
   ProductItemKind,
   ProductItemLifecycleState,
+  ProductTaskStatus,
+  ProductTaskPriority,
+  DeliveryTargetKind,
   MembershipRole,
 } from '@open-design/product';
 import { assertTransition } from '@open-design/product';
@@ -1094,4 +1097,310 @@ export function updateBugDetail(
     }
   });
   tx();
+}
+
+// ---------- product_tasks / task_product_items / bug_requirement ----------
+//
+// Lifecycle rule of thumb:
+//   - `product_tasks` carry their own status enum (`pending`, `in_progress`,
+//     `waiting`, `pending_acceptance`, `done`, `cancelled`) independent of
+//     product-item lifecycle. Status transitions are validated at the route
+//     layer (Task 14); this module only persists what it is told.
+//   - `task_product_items` is the per-task association table. The
+//     `UNIQUE(task_id, kind)` constraint backs the "at most one requirement
+//     + at most one bug per task" invariant at the storage layer; a second
+//     same-kind link surfaces as a better-sqlite3 UNIQUE violation. Task 14's
+//     route layer pre-checks via `assertCanLink`, but this layer lets the
+//     storage constraint throw as the backstop.
+//   - `bug_requirement_associations` is the bug ↔ requirement m:n table. It
+//     has no per-side uniqueness; many bugs may trace to one requirement and
+//     vice versa.
+//
+// All reads/writes are workspace-scoped. Cross-workspace lookups return
+// `undefined` (single-task read) or `[]` (list reads); cross-workspace writes
+// fall through to `res.changes === 0` which throws a generic conflict error
+// for the route layer (Task 14) to map to the proper HTTP status.
+
+export interface ProductTaskRecord {
+  id: string;
+  workspaceId: string;
+  readableNumber: string;
+  title: string;
+  ownerMembershipId: string | null;
+  priority: ProductTaskPriority;
+  status: ProductTaskStatus;
+  deliveryTargetKind: DeliveryTargetKind | null;
+  deliveryTarget: string;
+  acceptanceCriteria: string;
+  version: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+const PRODUCT_TASK_COLS = `id, workspace_id AS workspaceId,
+  readable_number AS readableNumber, title,
+  owner_membership_id AS ownerMembershipId, priority, status,
+  delivery_target_kind AS deliveryTargetKind, delivery_target AS deliveryTarget,
+  acceptance_criteria AS acceptanceCriteria,
+  version, created_at AS createdAt, updated_at AS updatedAt`;
+
+function normalizeProductTask(row: DbRow): ProductTaskRecord {
+  return {
+    id: row.id as string,
+    workspaceId: row.workspaceId as string,
+    readableNumber: row.readableNumber as string,
+    title: row.title as string,
+    ownerMembershipId: (row.ownerMembershipId as string | null) ?? null,
+    priority: row.priority as ProductTaskPriority,
+    status: row.status as ProductTaskStatus,
+    deliveryTargetKind: (row.deliveryTargetKind as DeliveryTargetKind | null) ?? null,
+    deliveryTarget: (row.deliveryTarget as string) ?? '',
+    acceptanceCriteria: (row.acceptanceCriteria as string) ?? '',
+    version: Number(row.version),
+    createdAt: Number(row.createdAt),
+    updatedAt: Number(row.updatedAt),
+  };
+}
+
+/**
+ * Insert a `product_tasks` row. `status` defaults to `'pending'` and
+ * `priority` defaults to `'medium'` per the I-001 product-task contract;
+ * callers cannot override `status` here — status transitions are owned by
+ * `updateProductTask`. `version` starts at 1.
+ */
+export function insertProductTask(
+  db: SqliteDb,
+  input: {
+    workspaceId: string;
+    creatorMembershipId: string;
+    title: string;
+    readableNumber: string;
+    priority?: ProductTaskPriority;
+    ownerMembershipId?: string | null;
+    deliveryTargetKind?: DeliveryTargetKind | null;
+    deliveryTarget?: string;
+    acceptanceCriteria?: string;
+  },
+): { id: string } {
+  const id = `pt_${input.readableNumber.toLowerCase()}`;
+  const ts = now();
+  db.prepare(
+    `INSERT INTO product_tasks (
+       id, workspace_id, readable_number, title, owner_membership_id,
+       priority, status, delivery_target_kind, delivery_target,
+       acceptance_criteria, version, created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, 1, ?, ?)`,
+  ).run(
+    id,
+    input.workspaceId,
+    input.readableNumber,
+    input.title,
+    input.ownerMembershipId ?? null,
+    input.priority ?? 'medium',
+    input.deliveryTargetKind ?? null,
+    input.deliveryTarget ?? '',
+    input.acceptanceCriteria ?? '',
+    ts,
+    ts,
+  );
+  return { id };
+}
+
+export function getProductTask(
+  db: SqliteDb,
+  workspaceId: string,
+  id: string,
+): ProductTaskRecord | undefined {
+  const row = db
+    .prepare(`SELECT ${PRODUCT_TASK_COLS} FROM product_tasks WHERE workspace_id = ? AND id = ?`)
+    .get(workspaceId, id) as DbRow | undefined;
+  return row ? normalizeProductTask(row) : undefined;
+}
+
+export function listProductTasks(
+  db: SqliteDb,
+  workspaceId: string,
+): ProductTaskRecord[] {
+  const rows = db
+    .prepare(
+      `SELECT ${PRODUCT_TASK_COLS} FROM product_tasks WHERE workspace_id = ? ORDER BY updated_at DESC`,
+    )
+    .all(workspaceId) as DbRow[];
+  return rows.map(normalizeProductTask);
+}
+
+/**
+ * Update the updatable fields of a `product_tasks` row. Builds the SET clause
+ * dynamically from the patch fields, then bumps `version` and guards the
+ * write with `WHERE workspace_id = ? AND id = ? AND version = ?`. If the
+ * optimistic update matches 0 rows (cross-workspace, missing id, or stale
+ * `version`), throws — the route layer (Task 14) maps this to HTTP 409.
+ */
+export function updateProductTask(
+  db: SqliteDb,
+  workspaceId: string,
+  id: string,
+  patch: {
+    version: number;
+    title?: string;
+    status?: ProductTaskStatus;
+    priority?: ProductTaskPriority;
+    ownerMembershipId?: string | null;
+    deliveryTargetKind?: DeliveryTargetKind | null;
+    deliveryTarget?: string;
+    acceptanceCriteria?: string;
+  },
+): void {
+  const sets: string[] = ['version = version + 1', 'updated_at = ?'];
+  const args: unknown[] = [now()];
+  const patchCols: Record<string, unknown> = {
+    title: patch.title,
+    status: patch.status,
+    priority: patch.priority,
+    owner_membership_id: patch.ownerMembershipId,
+    delivery_target_kind: patch.deliveryTargetKind,
+    delivery_target: patch.deliveryTarget,
+    acceptance_criteria: patch.acceptanceCriteria,
+  };
+  for (const [col, val] of Object.entries(patchCols)) {
+    if (val !== undefined) {
+      sets.push(`${col} = ?`);
+      args.push(val);
+    }
+  }
+  args.push(workspaceId, id, patch.version);
+  const res = db
+    .prepare(
+      `UPDATE product_tasks SET ${sets.join(', ')} WHERE workspace_id = ? AND id = ? AND version = ?`,
+    )
+    .run(...args);
+  if (res.changes === 0) {
+    throw new Error('PRODUCT_TASK_NOT_FOUND or version conflict');
+  }
+}
+
+/**
+ * Link a product item to a task. The `UNIQUE(task_id, kind)` constraint is
+ * the storage backstop for the "at most one requirement + at most one bug
+ * per task" invariant — a second same-kind link for the same task throws a
+ * better-sqlite3 UNIQUE violation. Task 14's route layer pre-checks via
+ * `assertCanLink`, but this layer lets the storage constraint surface.
+ */
+export function linkTaskProductItem(
+  db: SqliteDb,
+  input: {
+    workspaceId: string;
+    taskId: string;
+    productItemId: string;
+    kind: ProductItemKind;
+    creatorMembershipId: string;
+  },
+): void {
+  db.prepare(
+    `INSERT INTO task_product_items (
+       workspace_id, task_id, product_item_id, kind, creator_membership_id, created_at
+     ) VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(
+    input.workspaceId,
+    input.taskId,
+    input.productItemId,
+    input.kind,
+    input.creatorMembershipId,
+    now(),
+  );
+}
+
+/**
+ * Remove a single (task, product_item) link row. Workspace-scoped to avoid
+ * cross-workspace deletes. No-op (changes === 0) if the link does not exist;
+ * route layer (Task 14) decides whether to treat that as an error.
+ */
+export function unlinkTaskProductItem(
+  db: SqliteDb,
+  workspaceId: string,
+  taskId: string,
+  productItemId: string,
+): void {
+  db.prepare(
+    `DELETE FROM task_product_items
+      WHERE workspace_id = ? AND task_id = ? AND product_item_id = ?`,
+  ).run(workspaceId, taskId, productItemId);
+}
+
+/**
+ * List the product items linked to a task, workspace-scoped. Returns `[]` if
+ * the task does not exist or has no links (including cross-workspace calls).
+ */
+export function listTaskProductItems(
+  db: SqliteDb,
+  workspaceId: string,
+  taskId: string,
+): { productItemId: string; kind: ProductItemKind }[] {
+  const rows = db
+    .prepare(
+      `SELECT product_item_id AS productItemId, kind
+         FROM task_product_items
+        WHERE workspace_id = ? AND task_id = ?`,
+    )
+    .all(workspaceId, taskId) as DbRow[];
+  return rows.map((row) => ({
+    productItemId: row.productItemId as string,
+    kind: row.kind as ProductItemKind,
+  }));
+}
+
+/**
+ * Aggregate the tasks linked to a product item, workspace-scoped. Returns
+ * `[]` if the item has no linked tasks or exists in another workspace.
+ * Used by the product-item detail view's `taskSummary` aggregation; the
+ * per-status breakdown is computed by the caller from these rows.
+ */
+export function listProductItemTasks(
+  db: SqliteDb,
+  workspaceId: string,
+  productItemId: string,
+): { id: string; readableNumber: string; title: string; status: ProductTaskStatus }[] {
+  const rows = db
+    .prepare(
+      `SELECT t.id, t.readable_number AS readableNumber, t.title, t.status
+         FROM product_tasks t
+         JOIN task_product_items l ON l.task_id = t.id
+        WHERE l.workspace_id = ? AND l.product_item_id = ?`,
+    )
+    .all(workspaceId, productItemId) as DbRow[];
+  return rows.map((row) => ({
+    id: row.id as string,
+    readableNumber: row.readableNumber as string,
+    title: row.title as string,
+    status: row.status as ProductTaskStatus,
+  }));
+}
+
+/**
+ * Link a bug to a requirement via `bug_requirement_associations`. The table
+ * has no per-side uniqueness (m:n) — many bugs may trace to one requirement
+ * and vice versa. Workspace-scoped for traceability; the route layer (Task 14)
+ * is responsible for verifying both items exist in this workspace before
+ * calling.
+ */
+export function linkBugRequirement(
+  db: SqliteDb,
+  input: {
+    workspaceId: string;
+    bugId: string;
+    requirementId: string;
+    creatorMembershipId: string;
+  },
+): void {
+  db.prepare(
+    `INSERT INTO bug_requirement_associations (
+       workspace_id, bug_id, requirement_id, creator_membership_id, created_at
+     ) VALUES (?, ?, ?, ?, ?)`,
+  ).run(
+    input.workspaceId,
+    input.bugId,
+    input.requirementId,
+    input.creatorMembershipId,
+    now(),
+  );
 }
