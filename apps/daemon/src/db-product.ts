@@ -12,8 +12,10 @@
 import type { Database as SqliteDb } from 'better-sqlite3';
 import type {
   ProductItemKind,
+  ProductItemLifecycleState,
   MembershipRole,
 } from '@open-design/product';
+import { assertTransition } from '@open-design/product';
 
 type DbRow = Record<string, unknown>;
 
@@ -455,4 +457,366 @@ export function nextReadableNumber(
     return seq;
   });
   return tx();
+}
+
+// ---------- product_items / requirements / bugs ----------
+//
+// Lifecycle rule of thumb:
+//   - `draft -> active -> closed -> archived`, with `closed/active -> active`
+//     as the restore path. `assertTransition` enforces the legal map.
+//   - `closed` writes `resolution` + `closed_at`.
+//   - `archived` writes `archived_at`.
+//   - `active`/`draft` (restore paths) only updates state + version.
+//
+// All reads/writes are workspace-scoped. Cross-workspace lookups return
+// `undefined` (summary/detail) or 0 rows (list), and cross-workspace lifecycle
+// updates fall through to `res.changes === 0` which throws a generic conflict
+// error; Task 13's route layer maps that to the proper HTTP status.
+
+const PRODUCT_ITEM_SUMMARY_COLS = `id, workspace_id AS workspaceId, kind,
+  readable_number AS readableNumber, creator_membership_id AS creatorMembershipId,
+  owner_membership_id AS ownerMembershipId, lifecycle_state AS lifecycleState,
+  version, created_at AS createdAt, updated_at AS updatedAt`;
+
+function normalizeProductItemSummary(row: DbRow): ProductItemSummary {
+  return {
+    id: row.id as string,
+    workspaceId: row.workspaceId as string,
+    kind: row.kind as ProductItemKind,
+    readableNumber: row.readableNumber as string,
+    creatorMembershipId: row.creatorMembershipId as string,
+    ownerMembershipId: (row.ownerMembershipId as string | null) ?? null,
+    lifecycleState: row.lifecycleState as ProductItemLifecycleState,
+    version: Number(row.version),
+    createdAt: Number(row.createdAt),
+    updatedAt: Number(row.updatedAt),
+  };
+}
+
+export interface ProductItemSummary {
+  id: string;
+  workspaceId: string;
+  kind: ProductItemKind;
+  readableNumber: string;
+  creatorMembershipId: string;
+  ownerMembershipId: string | null;
+  lifecycleState: ProductItemLifecycleState;
+  version: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ProductItemLabelRef {
+  id: string;
+  workspaceId: string;
+  name: string;
+  color: string | null;
+  disabled: boolean;
+}
+
+export interface ProductItemDetail extends ProductItemSummary {
+  labels: ProductItemLabelRef[];
+  resolution: string | null;
+  closedAt: number | null;
+  archivedAt: number | null;
+  requirement: {
+    goal: string;
+    background: string | null;
+    acceptanceCriteria: string | null;
+    decisionsJson: string;
+  } | null;
+  bug: {
+    symptom: string;
+    environment: string | null;
+    reproduction: string | null;
+    expectedBehavior: string | null;
+    verification: string | null;
+  } | null;
+  taskSummary: { total: number; byStatus: Record<string, number> };
+}
+
+export function insertRequirement(
+  db: SqliteDb,
+  input: {
+    workspaceId: string;
+    creatorMembershipId: string;
+    goal: string;
+    readableNumber: string;
+    background?: string | null;
+    acceptanceCriteria?: string | null;
+    ownerMembershipId?: string | null;
+  },
+): { id: string } {
+  const id = `pi_${input.readableNumber.toLowerCase()}`;
+  const ts = now();
+  db.prepare(
+    `INSERT INTO product_items (
+       id, workspace_id, kind, readable_number, creator_membership_id,
+       owner_membership_id, lifecycle_state, version, created_at, updated_at
+     ) VALUES (?, ?, 'requirement', ?, ?, ?, 'draft', 1, ?, ?)`,
+  ).run(
+    id,
+    input.workspaceId,
+    input.readableNumber,
+    input.creatorMembershipId,
+    input.ownerMembershipId ?? null,
+    ts,
+    ts,
+  );
+  db.prepare(
+    `INSERT INTO requirements (product_item_id, goal, background, acceptance_criteria, decisions_json)
+     VALUES (?, ?, ?, ?, '[]')`,
+  ).run(
+    id,
+    input.goal,
+    input.background ?? null,
+    input.acceptanceCriteria ?? null,
+  );
+  return { id };
+}
+
+export function insertBug(
+  db: SqliteDb,
+  input: {
+    workspaceId: string;
+    creatorMembershipId: string;
+    symptom: string;
+    readableNumber: string;
+    environment?: string | null;
+    reproduction?: string | null;
+    expectedBehavior?: string | null;
+    verification?: string | null;
+    ownerMembershipId?: string | null;
+  },
+): { id: string } {
+  const id = `pi_${input.readableNumber.toLowerCase()}`;
+  const ts = now();
+  db.prepare(
+    `INSERT INTO product_items (
+       id, workspace_id, kind, readable_number, creator_membership_id,
+       owner_membership_id, lifecycle_state, version, created_at, updated_at
+     ) VALUES (?, ?, 'bug', ?, ?, ?, 'draft', 1, ?, ?)`,
+  ).run(
+    id,
+    input.workspaceId,
+    input.readableNumber,
+    input.creatorMembershipId,
+    input.ownerMembershipId ?? null,
+    ts,
+    ts,
+  );
+  db.prepare(
+    `INSERT INTO bugs (product_item_id, symptom, environment, reproduction, expected_behavior, verification)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(
+    id,
+    input.symptom,
+    input.environment ?? null,
+    input.reproduction ?? null,
+    input.expectedBehavior ?? null,
+    input.verification ?? null,
+  );
+  return { id };
+}
+
+export function getProductItemSummary(
+  db: SqliteDb,
+  workspaceId: string,
+  id: string,
+): ProductItemSummary | undefined {
+  const row = db
+    .prepare(
+      `SELECT ${PRODUCT_ITEM_SUMMARY_COLS} FROM product_items WHERE workspace_id = ? AND id = ?`,
+    )
+    .get(workspaceId, id) as DbRow | undefined;
+  return row ? normalizeProductItemSummary(row) : undefined;
+}
+
+export function getProductItemDetail(
+  db: SqliteDb,
+  workspaceId: string,
+  id: string,
+): ProductItemDetail | undefined {
+  const base = getProductItemSummary(db, workspaceId, id);
+  if (!base) return undefined;
+  const labels = db
+    .prepare(
+      `SELECT l.id, l.workspace_id AS workspaceId, l.name, l.color, l.disabled
+       FROM workspace_labels l
+       JOIN product_item_labels pil ON pil.label_id = l.id
+       WHERE pil.product_item_id = ?`,
+    )
+    .all(id) as DbRow[];
+  const labelRefs: ProductItemLabelRef[] = labels.map((row) => ({
+    id: row.id as string,
+    workspaceId: row.workspaceId as string,
+    name: row.name as string,
+    color: (row.color as string | null) ?? null,
+    disabled: Number(row.disabled) === 1,
+  }));
+  const requirement =
+    base.kind === 'requirement'
+      ? (db
+          .prepare(
+            `SELECT goal, background, acceptance_criteria AS acceptanceCriteria,
+                    decisions_json AS decisionsJson
+             FROM requirements WHERE product_item_id = ?`,
+          )
+          .get(id) as DbRow | undefined)
+      : undefined;
+  const bug =
+    base.kind === 'bug'
+      ? (db
+          .prepare(
+            `SELECT symptom, environment, reproduction,
+                    expected_behavior AS expectedBehavior, verification
+             FROM bugs WHERE product_item_id = ?`,
+          )
+          .get(id) as DbRow | undefined)
+      : undefined;
+  const resolutionRow = db
+    .prepare(
+      `SELECT resolution, closed_at AS closedAt, archived_at AS archivedAt
+       FROM product_items WHERE id = ?`,
+    )
+    .get(id) as DbRow;
+  // Task 10 owns `product_tasks`/`task_product_items`; for now we count rows
+  // in `task_product_items` directly so the summary stays correct once tasks
+  // start landing. `byStatus` stays empty until Task 11 joins statuses.
+  const taskRows = db
+    .prepare(`SELECT 1 FROM task_product_items WHERE product_item_id = ?`)
+    .all(id) as DbRow[];
+  return {
+    ...base,
+    labels: labelRefs,
+    resolution: (resolutionRow.resolution as string | null) ?? null,
+    closedAt:
+      resolutionRow.closedAt == null ? null : Number(resolutionRow.closedAt),
+    archivedAt:
+      resolutionRow.archivedAt == null
+        ? null
+        : Number(resolutionRow.archivedAt),
+    requirement: requirement
+      ? {
+          goal: requirement.goal as string,
+          background: (requirement.background as string | null) ?? null,
+          acceptanceCriteria:
+            (requirement.acceptanceCriteria as string | null) ?? null,
+          decisionsJson: (requirement.decisionsJson as string) ?? '[]',
+        }
+      : null,
+    bug: bug
+      ? {
+          symptom: bug.symptom as string,
+          environment: (bug.environment as string | null) ?? null,
+          reproduction: (bug.reproduction as string | null) ?? null,
+          expectedBehavior: (bug.expectedBehavior as string | null) ?? null,
+          verification: (bug.verification as string | null) ?? null,
+        }
+      : null,
+    taskSummary: { total: taskRows.length, byStatus: {} },
+  };
+}
+
+export function listProductItems(
+  db: SqliteDb,
+  workspaceId: string,
+  filter: {
+    kind?: ProductItemKind;
+    lifecycle?: ProductItemLifecycleState;
+    ownerMembershipId?: string;
+  },
+): ProductItemSummary[] {
+  let sql = `SELECT ${PRODUCT_ITEM_SUMMARY_COLS} FROM product_items WHERE workspace_id = ?`;
+  const args: unknown[] = [workspaceId];
+  if (filter.kind) {
+    sql += ` AND kind = ?`;
+    args.push(filter.kind);
+  }
+  if (filter.lifecycle) {
+    sql += ` AND lifecycle_state = ?`;
+    args.push(filter.lifecycle);
+  }
+  if (filter.ownerMembershipId) {
+    sql += ` AND owner_membership_id = ?`;
+    args.push(filter.ownerMembershipId);
+  }
+  sql += ` ORDER BY updated_at DESC`;
+  const rows = db.prepare(sql).all(...args) as DbRow[];
+  return rows.map(normalizeProductItemSummary);
+}
+
+export function updateProductItemLifecycle(
+  db: SqliteDb,
+  workspaceId: string,
+  id: string,
+  input: {
+    from: ProductItemLifecycleState;
+    to: ProductItemLifecycleState;
+    version: number;
+    resolution?: string | null;
+  },
+): void {
+  // Throw on illegal transitions before touching the DB. Task 13's route layer
+  // maps `ProductItemLifecycleError` to a 4xx; the generic conflict Error
+  // below covers optimistic-version / wrong from-state / cross-workspace.
+  assertTransition(input.from, input.to);
+  const ts = now();
+  let res: { changes: number };
+  if (input.to === 'closed') {
+    res = db
+      .prepare(
+        `UPDATE product_items
+           SET lifecycle_state = ?,
+               version = version + 1,
+               updated_at = ?,
+               resolution = ?,
+               closed_at = ?
+         WHERE workspace_id = ? AND id = ? AND lifecycle_state = ? AND version = ?`,
+      )
+      .run(
+        input.to,
+        ts,
+        input.resolution ?? null,
+        ts,
+        workspaceId,
+        id,
+        input.from,
+        input.version,
+      );
+  } else if (input.to === 'archived') {
+    res = db
+      .prepare(
+        `UPDATE product_items
+           SET lifecycle_state = ?,
+               version = version + 1,
+               updated_at = ?,
+               archived_at = ?
+         WHERE workspace_id = ? AND id = ? AND lifecycle_state = ? AND version = ?`,
+      )
+      .run(
+        input.to,
+        ts,
+        ts,
+        workspaceId,
+        id,
+        input.from,
+        input.version,
+      );
+  } else {
+    // `active` (restore from closed/archived) or `draft`. Only state + version
+    // advance; resolution/closed_at/archived_at are left untouched.
+    res = db
+      .prepare(
+        `UPDATE product_items
+           SET lifecycle_state = ?,
+               version = version + 1,
+               updated_at = ?
+         WHERE workspace_id = ? AND id = ? AND lifecycle_state = ? AND version = ?`,
+      )
+      .run(input.to, ts, workspaceId, id, input.from, input.version);
+  }
+  if (res.changes === 0) {
+    throw new Error('PRODUCT_ITEM_NOT_FOUND or version conflict');
+  }
 }
