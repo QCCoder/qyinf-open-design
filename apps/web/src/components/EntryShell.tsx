@@ -138,6 +138,7 @@ import {
 import { NewProjectModal } from './NewProjectModal';
 import { PluginsView } from './PluginsView';
 import { ProductItemsView } from './ProductItemsView';
+import { ProductTasksView } from './ProductTasksView';
 import type { CreateInput, CreateTab, ImportClaudeDesignOutcome } from './NewProjectPanel';
 import type { PluginLoopSubmit } from './PluginLoopHome';
 import {
@@ -1145,9 +1146,8 @@ export function EntryShell({
             </div>
             {/* I-001 product item/task architecture. Task 16 mounted the
                 placeholder; Task 17 swaps in ProductItemsView for the list
-                destination. Task 18 will lift `renderItemDetail` out into
-                ProductItemDetailView; Task 19 replaces the 'product-tasks'
-                placeholder below. */}
+                destination. Task 18 lifts `renderItemDetail` out into
+                ProductItemDetailView; Task 19 swaps in ProductTasksView below. */}
             <div data-testid="entry-view-product-items" data-active={view === 'product-items' ? 'true' : 'false'} {...inactiveViewProps(view === 'product-items')}>
               <div className="entry-section">
                 <header className="entry-section__head">
@@ -1161,7 +1161,7 @@ export function EntryShell({
                 <header className="entry-section__head">
                   <h1 className="entry-section__title">{t('productTasks.title')}</h1>
                 </header>
-                <p>{t('productTasks.title')}</p>
+                <ProductTasksView />
               </div>
             </div>
             <div data-testid="entry-view-plugins" data-active={view === 'plugins' ? 'true' : 'false'} {...inactiveViewProps(view === 'plugins')}>

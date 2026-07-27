@@ -1,0 +1,473 @@
+/* ProductTasksView — list + filters + create + detail + link/unlink.
+   Mirrors ProductItemsView's structure (toolbar / two-column body /
+   detail pane / dialog) so the two product surfaces read as one system.
+   Reuses global design tokens (var(--border), var(--bg-panel), etc.)
+   so theme changes apply without a private palette. */
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolbarTitle {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  color: var(--text-strong);
+  flex: 0 0 auto;
+}
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.search {
+  flex: 1 1 240px;
+  min-width: 180px;
+  max-width: 320px;
+}
+
+.filterSelect {
+  min-width: 140px;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+@media (min-width: 1100px) {
+  .body {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
+
+.listCard {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.listHead {
+  display: grid;
+  grid-template-columns: 96px 1fr 110px 110px 120px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 96px 1fr 110px 110px 120px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  transition: background-color var(--dur-exit) var(--ease-out);
+}
+
+.row:hover {
+  background: var(--bg-hover-soft, rgba(0, 0, 0, 0.03));
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.rowSelected {
+  background: var(--bg-active-soft, rgba(0, 0, 0, 0.04));
+}
+
+.rowNumber {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--text-strong);
+  font-size: 13px;
+}
+
+.rowTitle {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rowTitleText {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.priorityBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  background: transparent;
+}
+
+.priorityBadgeLow {
+  color: var(--text-muted);
+}
+
+.priorityBadgeMedium {
+  color: #6b6b6b;
+  border-color: rgba(107, 107, 107, 0.3);
+  background: rgba(107, 107, 107, 0.06);
+}
+
+.priorityBadgeHigh {
+  color: #8a5a00;
+  border-color: rgba(138, 90, 0, 0.3);
+  background: rgba(138, 90, 0, 0.08);
+}
+
+.priorityBadgeUrgent {
+  color: #b94a48;
+  border-color: rgba(185, 74, 72, 0.3);
+  background: rgba(185, 74, 72, 0.1);
+}
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  background: transparent;
+}
+
+.statusBadgePending,
+.statusBadgeWaiting,
+.statusBadgePending_acceptance {
+  color: #8a5a00;
+  border-color: rgba(138, 90, 0, 0.3);
+  background: rgba(138, 90, 0, 0.08);
+}
+
+.statusBadgeInProgress {
+  color: #2a6496;
+  border-color: rgba(42, 100, 150, 0.3);
+  background: rgba(42, 100, 150, 0.08);
+}
+
+.statusBadgeDone {
+  color: #2f7d3a;
+  border-color: rgba(47, 125, 58, 0.3);
+  background: rgba(47, 125, 58, 0.08);
+}
+
+.statusBadgeCancelled {
+  color: #6b6b6b;
+  border-color: transparent;
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.ownerText {
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ownerNone {
+  font-style: italic;
+  opacity: 0.7;
+}
+
+/* ---------- empty / loading / error ---------- */
+
+.placeholderRow {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.errorRow {
+  padding: 20px 16px;
+  color: #b94a48;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* ---------- detail pane ---------- */
+
+.detailCard {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
+  padding: 18px;
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.detailLoading {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.detailPlaceholder {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.detailHead {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.detailNumber {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.detailTitleInput {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.detailBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.detailMeta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+@media (min-width: 720px) {
+  .detailMeta {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.detailField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.detailFieldWide {
+  grid-column: 1 / -1;
+}
+
+.detailFieldLabel {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.detailFieldControl {
+  font-size: 13px;
+}
+
+.detailTextarea {
+  min-height: 64px;
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.detailActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.detailActionError {
+  color: #b94a48;
+  font-size: 12px;
+  flex: 1 1 100%;
+}
+
+.detailSaveBar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* ---------- linked product items ---------- */
+
+.linkedSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  margin-top: 4px;
+}
+
+.linkedHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.linkedTitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.linkedRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated, transparent);
+}
+
+.linkedRowMain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.linkedKindBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.linkedKindBug {
+  color: #b94a48;
+  border-color: rgba(185, 74, 72, 0.3);
+  background: rgba(185, 74, 72, 0.08);
+}
+
+.linkedKindRequirement {
+  color: #2a6496;
+  border-color: rgba(42, 100, 150, 0.3);
+  background: rgba(42, 100, 150, 0.08);
+}
+
+.linkedNumber {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.linkedEmpty {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.linkConflict {
+  font-size: 12px;
+  color: #b94a48;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(185, 74, 72, 0.08);
+  border: 1px solid rgba(185, 74, 72, 0.2);
+}
+
+/* ---------- dialogs ---------- */
+
+.dialog {
+  width: 100%;
+  max-width: 520px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dialogTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fieldLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.noMembership {
+  padding: 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
+}
