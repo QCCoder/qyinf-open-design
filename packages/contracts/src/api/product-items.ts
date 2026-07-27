@@ -121,16 +121,9 @@ export interface RestoreProductItemRequest {
   ownerMembershipId: string;
 }
 
-// Inline priority literal mirrors `ProductTaskPriority` from
-// `./product-tasks.js` (Task 7). Defined inline rather than imported because
-// the product-tasks module does not exist yet; Task 7 will centralize this
-// type and the import can be swapped in at that point. Keep the literal set
-// in sync with `PRODUCT_TASK_PRIORITIES` in packages/product/src/types.ts.
-export type ProductItemLinkTaskPriority = 'low' | 'medium' | 'high' | 'urgent';
-
 export interface LinkTaskRequest {
   title: string;
-  priority?: ProductItemLinkTaskPriority;
+  priority?: import('./product-tasks.js').ProductTaskPriority;
 }
 
 export interface ProductItemListResponse {

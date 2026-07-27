@@ -18,6 +18,7 @@ import type { LiveArtifact, LiveArtifactCreateInput, LiveArtifactUpdateInput } f
 import { DEFAULT_MEDIA_EXECUTION_POLICY } from './api/media';
 import type { HealthResponse } from './api/registry';
 import type { Label, ProductItemDetail } from './api/product-items';
+import type { ProductTask } from './api/product-tasks';
 import type { Membership, Workspace } from './api/workspaces';
 import type { ApiErrorResponse, ApiValidationErrorDetails } from './errors';
 import type { ChatSseEvent } from './sse/chat';
@@ -400,4 +401,21 @@ export const exampleBug: ProductItemDetail = {
     verification: null,
   },
   taskSummary: { total: 0, byStatus: {} },
+};
+
+export const exampleProductTask: ProductTask = {
+  id: 'pt_example',
+  workspaceId: 'ws_example',
+  readableNumber: 'TASK-1',
+  title: 'Implement X',
+  ownerMembershipId: 'mem_example',
+  priority: 'medium',
+  status: 'pending',
+  deliveryTargetKind: 'pr_created',
+  deliveryTarget: 'PR opened',
+  acceptanceCriteria: 'tests pass',
+  labels: [],
+  version: 1,
+  createdAt: 0,
+  updatedAt: 0,
 };
