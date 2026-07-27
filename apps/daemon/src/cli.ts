@@ -305,6 +305,74 @@ const PLUGIN_LIST_BOOLEAN_FLAGS = new Set([
   'bundled', 'no-bundled',
 ]);
 
+// Product (workspace / product-item / product-task) CLI flag sets.
+//
+// Hoisted to the top — next to the other dispatch-touched Sets — because
+// `runWorkspace`, `runProductItem`, and `runProductTask` are reachable
+// through the top-of-file `SUBCOMMAND_MAP` dispatch during module
+// evaluation. A `const` declared further down would still be in TDZ when
+// the handler reads it. Shared across the three product subcommands so
+// parseFlags accepts `--daemon-url`, `--as-membership`, `--workspace`,
+// and `--json` uniformly regardless of which surface the caller drives.
+const PRODUCT_STRING_FLAGS = new Set([
+  'daemon-url', 'as-membership', 'workspace',
+  'name', 'slug', 'user', 'role',
+  'kind', 'goal', 'symptom',
+  'priority', 'status', 'delivery-target',
+  'resolution', 'reason',
+  'owner', 'label',
+  'id', 'product-item', 'task',
+  'title',
+  'criteria-file', 'resolution-file',
+  'version',
+  'prompt-file',
+]);
+const PRODUCT_BOOLEAN_FLAGS = new Set([
+  'help', 'h', 'json',
+]);
+
+// Build the request headers for product routes. The product context
+// resolver (`apps/daemon/src/http/product-context.ts`) accepts either
+// `x-od-membership-id` (cross-references the membership across workspaces)
+// or `x-od-workspace-id` (workspace-scoped, no membership). Membership
+// wins when both are present because it carries write authority.
+function productHeaders(flags) {
+  const h = {};
+  if (typeof flags['as-membership'] === 'string' && flags['as-membership'].length > 0) {
+    h['x-od-membership-id'] = flags['as-membership'];
+  } else if (typeof flags['workspace'] === 'string' && flags['workspace'].length > 0) {
+    h['x-od-workspace-id'] = flags['workspace'];
+  }
+  return h;
+}
+
+// GET helper that mirrors `postJsonToDaemon`'s error handling but does not
+// assume a JSON body. Used by the product list/get endpoints, which all
+// require `x-od-membership-id` / `x-od-workspace-id` headers.
+async function productGetJson(base, route, headers = {}) {
+  let resp;
+  try {
+    resp = await fetch(`${base}${route}`, { headers });
+  } catch (err) {
+    surfaceFetchError(err, base);
+    process.exit(3);
+  }
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    const errCode = data?.error?.code;
+    if (errCode && errCode in RECOVERABLE_EXIT_CODES) {
+      return exitWithStructuredError({
+        code:    errCode,
+        message: data.error.message ?? `HTTP ${resp.status}`,
+        data:    data.error.data,
+      });
+    }
+    console.error(`GET ${route} failed: ${resp.status} ${JSON.stringify(data)}`);
+    process.exit(1);
+  }
+  return data;
+}
+
 const SUBCOMMAND_MAP = {
   artifacts: runArtifacts,
   media: runMedia,
@@ -318,6 +386,9 @@ const SUBCOMMAND_MAP = {
   brand: runBrand,
   brands: runBrand,
   project: runProject,
+  workspace: runWorkspace,
+  'product-item': runProductItem,
+  'product-task': runProductTask,
   automation: runAutomation,
   automations: runAutomation,
   memory: runMemory,
@@ -9882,4 +9953,647 @@ async function runAutomation(args) {
       printAutomationHelp();
       process.exit(2);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Product (workspace / product-item / product-task) CLI
+//
+// Mirrors the `/api/workspaces`, `/api/product-items`, and `/api/product-tasks`
+// route families registered by `routes/product/index.ts`. Every request
+// carries `x-od-membership-id` or `x-od-workspace-id` headers — they are
+// the product-context gate. `--json` always emits the raw daemon response;
+// the human-readable form is a tabular/short summary.
+//
+// These handlers follow the same pattern as `runProject`:
+//   - hoisted `PRODUCT_*_FLAGS` Sets drive `parseFlags` strict-flag checking
+//   - `positionalArgs(rest, PRODUCT_STRING_FLAGS)` picks up `<id>` positionals
+//   - `postJsonToDaemon(base, route, body, headers)` already accepts an
+//     optional headers object, so no helper changes are needed for POST/PATCH
+//   - `productGetJson(base, route, headers)` covers the GET family
+// ---------------------------------------------------------------------------
+
+function printWorkspaceHelp() {
+  console.log(`Usage:
+  od workspace list [--json]                              List workspaces.
+  od workspace create --name "<title>" --slug "<slug>" [--json]
+                                                          Create a workspace.
+  od workspace membership list <workspaceId> [--json]     List memberships.
+  od workspace membership create <workspaceId> --user <userId>
+                                                          [--role developer]
+                                                          [--json]
+
+Common options:
+  --as-membership <id>   Send x-od-membership-id (membership-scoped authority).
+  --workspace <id>       Send x-od-workspace-id (workspace-scoped, no membership).
+  --daemon-url <url>     Override daemon URL.
+  --json                 Emit raw JSON.`);
+}
+
+async function runWorkspace(args) {
+  if (args.length === 0 || args[0] === 'help' || args.includes('--help') || args.includes('-h')) {
+    printWorkspaceHelp();
+    process.exit(args.length === 0 ? 2 : 0);
+  }
+  const sub = args[0];
+  const rest = args.slice(1);
+  if (sub === 'membership') return runWorkspaceMembership(rest);
+  const flags = parseFlags(rest, { string: PRODUCT_STRING_FLAGS, boolean: PRODUCT_BOOLEAN_FLAGS });
+  const base = (await cliDaemonBaseUrl(flags)).replace(/\/$/, '');
+  const headers = productHeaders(flags);
+  switch (sub) {
+    case 'list': {
+      const data = await productGetJson(base, '/api/workspaces', headers);
+      if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      const rows = data?.workspaces ?? [];
+      if (rows.length === 0) {
+        console.log('No workspaces. Create one with `od workspace create --name "..." --slug "..."`.');
+        return;
+      }
+      for (const ws of rows) console.log(`${ws.id}\t${ws.name}\t${ws.slug}`);
+      return;
+    }
+    case 'create': {
+      const name = typeof flags.name === 'string' ? flags.name.trim() : '';
+      const slug = typeof flags.slug === 'string' ? flags.slug.trim() : '';
+      if (!name || !slug) {
+        console.error('Usage: od workspace create --name "<title>" --slug "<slug>"');
+        process.exit(2);
+      }
+      const data = await postJsonToDaemon(base, '/api/workspaces', { name, slug }, headers);
+      if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      console.log(`[workspace] created ${data.workspace?.id ?? '-'} (${data.workspace?.name ?? name})`);
+      return;
+    }
+    default:
+      console.error(`unknown subcommand: od workspace ${sub}`);
+      printWorkspaceHelp();
+      process.exit(2);
+  }
+}
+
+async function runWorkspaceMembership(args) {
+  const flags = parseFlags(args, { string: PRODUCT_STRING_FLAGS, boolean: PRODUCT_BOOLEAN_FLAGS });
+  // `args` here is what's left after `od workspace membership`, so the
+  // first positional is the membership sub-command (`list` | `create`)
+  // and the second is the workspace id. Use `positionalArgs` so flag
+  // values like `--user alice` are not mistaken for positionals.
+  const positional = positionalArgs(args, PRODUCT_STRING_FLAGS);
+  const sub = positional[0];
+  const wsId = positional[1];
+  if (!sub || !wsId) {
+    console.error('Usage: od workspace membership <list|create> <workspaceId> ...');
+    process.exit(2);
+  }
+  const base = (await cliDaemonBaseUrl(flags)).replace(/\/$/, '');
+  const headers = productHeaders(flags);
+  switch (sub) {
+    case 'list': {
+      const data = await productGetJson(
+        base,
+        `/api/workspaces/${encodeURIComponent(wsId)}/memberships`,
+        headers,
+      );
+      if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      const rows = data?.memberships ?? [];
+      for (const m of rows) console.log(`${m.id}\t${m.userId}\t${m.role ?? '-'}`);
+      return;
+    }
+    case 'create': {
+      const userId = typeof flags.user === 'string' && flags.user.length > 0 ? flags.user : '';
+      if (!userId) {
+        console.error('Usage: od workspace membership create <workspaceId> --user <userId> [--role developer]');
+        process.exit(2);
+      }
+      const body = { userId };
+      if (typeof flags.role === 'string' && flags.role.length > 0) body.role = flags.role;
+      const data = await postJsonToDaemon(
+        base,
+        `/api/workspaces/${encodeURIComponent(wsId)}/memberships`,
+        body,
+        headers,
+      );
+      if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      console.log(`[membership] created ${data.membership?.id ?? '-'} (${data.membership?.role ?? 'developer'})`);
+      return;
+    }
+    default:
+      console.error(`unknown subcommand: od workspace membership ${sub}`);
+      process.exit(2);
+  }
+}
+
+function printProductItemHelp() {
+  console.log(`Usage:
+  od product-item list [--kind requirement|bug] [--owner <memId>] [--json]
+  od product-item get <id> [--json]
+  od product-item create [--kind requirement|bug]
+                         [--goal "<text>" | --symptom "<text>"]
+                         [--owner <memId>] [--label <lblId>[,<lblId>...]] [--json]
+  od product-item update <id> --version <n>
+                         [--goal "<text>"] [--symptom "<text>"] [--json]
+  od product-item owner <id> --version <n> [--owner <memId>] [--json]
+  od product-item label <id> --version <n> --label <lblId>[,<lblId>...] [--json]
+  od product-item activate <id> [--owner <memId>] [--json]
+  od product-item close <id> --version <n>
+                         [--resolution "<text>" | --resolution-file <path|->]
+                         [--json]
+  od product-item archive <id> --version <n> [--json]
+  od product-item restore <id> --version <n> [--owner <memId>] [--json]
+  od product-item link-task <id> --title "<text>" [--priority ...] [--json]
+
+Common options:
+  --as-membership <id>     Send x-od-membership-id.
+  --workspace <id>         Send x-od-workspace-id.
+  --daemon-url <url>       Override daemon URL.
+  --json                   Emit raw JSON.`);
+}
+
+// Resolve the resolution text for `product-item close`. `--resolution` wins
+// when present; otherwise fall back to `--resolution-file <path|->` via the
+// shared `readPromptFromFlags` file/stdin reader. Returns '' if neither was
+// provided — the daemon's `assertClose` decides whether that's an error.
+async function readResolutionText(flags) {
+  if (typeof flags.resolution === 'string' && flags.resolution.length > 0) {
+    return flags.resolution;
+  }
+  if (typeof flags['resolution-file'] === 'string' && flags['resolution-file'].length > 0) {
+    return await readPromptFromFlags({ ...flags, 'prompt-file': flags['resolution-file'] }) ?? '';
+  }
+  return '';
+}
+
+// Resolve acceptance-criteria text for `product-task create/update` from
+// `--criteria-file <path|->` (no inline flag — criteria tend to be long).
+async function readCriteriaText(flags) {
+  if (typeof flags['criteria-file'] === 'string' && flags['criteria-file'].length > 0) {
+    return await readPromptFromFlags({ ...flags, 'prompt-file': flags['criteria-file'] }) ?? '';
+  }
+  return '';
+}
+
+function splitLabelList(flags) {
+  if (typeof flags.label !== 'string' || flags.label.length === 0) return null;
+  return String(flags.label)
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+async function runProductItem(args) {
+  if (args.length === 0 || args[0] === 'help' || args.includes('--help') || args.includes('-h')) {
+    printProductItemHelp();
+    process.exit(args.length === 0 ? 2 : 0);
+  }
+  const sub = args[0];
+  const rest = args.slice(1);
+  const flags = parseFlags(rest, { string: PRODUCT_STRING_FLAGS, boolean: PRODUCT_BOOLEAN_FLAGS });
+  const base = (await cliDaemonBaseUrl(flags)).replace(/\/$/, '');
+  const headers = productHeaders(flags);
+  const positional = positionalArgs(rest, PRODUCT_STRING_FLAGS);
+
+  switch (sub) {
+    case 'list': {
+      const qs = new URLSearchParams();
+      if (typeof flags.kind === 'string' && flags.kind.length > 0) qs.set('kind', flags.kind);
+      if (typeof flags.owner === 'string' && flags.owner.length > 0) qs.set('owner', flags.owner);
+      const query = qs.toString();
+      const data = await productGetJson(base, `/api/product-items${query ? `?${query}` : ''}`, headers);
+      if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      const rows = data?.productItems ?? [];
+      if (rows.length === 0) {
+        console.log('No product items. Create one with `od product-item create ...`.');
+        return;
+      }
+      for (const pi of rows) {
+        console.log(`${pi.id}\t${pi.readableNumber ?? '-'}\t${pi.kind}\t${pi.lifecycleState ?? '-'}`);
+      }
+      return;
+    }
+    case 'get': {
+      const id = positional[0];
+      if (!id) {
+        console.error('Usage: od product-item get <id>');
+        process.exit(2);
+      }
+      const data = await productGetJson(
+        base,
+        `/api/product-items/${encodeURIComponent(id)}`,
+        headers,
+      );
+      if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      return;
+    }
+    case 'create': {
+      const kind = typeof flags.kind === 'string' ? flags.kind : 'requirement';
+      const body = { kind };
+      if (kind === 'bug') {
+        body.symptom = typeof flags.symptom === 'string' ? flags.symptom : '';
+        if (typeof flags.goal === 'string' && flags.goal.length > 0) {
+          body.expectedBehavior = flags.goal;
+        }
+      } else {
+        body.goal = typeof flags.goal === 'string' ? flags.goal : '';
+      }
+      if (typeof flags.owner === 'string' && flags.owner.length > 0) {
+        body.ownerMembershipId = flags.owner;
+      }
+      const labels = splitLabelList(flags);
+      if (labels) body.labelIds = labels;
+      const data = await postJsonToDaemon(base, '/api/product-items', body, headers);
+      if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      console.log(
+        `[product-item] created ${data.productItem?.readableNumber ?? '-'} `
+        + `(${data.productItem?.id ?? '-'})`,
+      );
+      return;
+    }
+    case 'update': {
+      const id = positional[0];
+      if (!id) {
+        console.error('Usage: od product-item update <id> --version <n> [--goal ... | --symptom ...]');
+        process.exit(2);
+      }
+      if (!flags.version) {
+        console.error('--version <n> is required');
+        process.exit(2);
+      }
+      const body = { version: Number(flags.version) };
+      const reqPatch = {};
+      const bugPatch = {};
+      if (typeof flags.goal === 'string') reqPatch.goal = flags.goal;
+      if (typeof flags.symptom === 'string') bugPatch.symptom = flags.symptom;
+      if (Object.keys(reqPatch).length > 0) body.requirement = reqPatch;
+      if (Object.keys(bugPatch).length > 0) body.bug = bugPatch;
+      const data = await patchJsonToDaemon(
+        base,
+        `/api/product-items/${encodeURIComponent(id)}`,
+        body,
+        headers,
+      );
+      if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      console.log(`[product-item] updated ${id}`);
+      return;
+    }
+    case 'owner': {
+      const id = positional[0];
+      if (!id) {
+        console.error('Usage: od product-item owner <id> --version <n> [--owner <memId>]');
+        process.exit(2);
+      }
+      if (!flags.version) {
+        console.error('--version <n> is required');
+        process.exit(2);
+      }
+      const body = { version: Number(flags.version) };
+      if (typeof flags.owner === 'string' && flags.owner.length > 0) {
+        body.ownerMembershipId = flags.owner;
+      } else {
+        body.ownerMembershipId = null;
+      }
+      const data = await putJsonToDaemon(
+        base,
+        `/api/product-items/${encodeURIComponent(id)}/owner`,
+        body,
+        headers,
+      );
+      if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      console.log(`[product-item] ${id} owner set`);
+      return;
+    }
+    case 'label': {
+      const id = positional[0];
+      if (!id) {
+        console.error('Usage: od product-item label <id> --version <n> --label <lblId>[,<lblId>...]');
+        process.exit(2);
+      }
+      if (!flags.version) {
+        console.error('--version <n> is required');
+        process.exit(2);
+      }
+      const labels = splitLabelList(flags);
+      if (!labels) {
+        console.error('--label <lblId>[,<lblId>...] is required');
+        process.exit(2);
+      }
+      const data = await putJsonToDaemon(
+        base,
+        `/api/product-items/${encodeURIComponent(id)}/labels`,
+        { version: Number(flags.version), labelIds: labels },
+        headers,
+      );
+      if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      console.log(`[product-item] ${id} labels set`);
+      return;
+    }
+    case 'activate': {
+      const id = positional[0];
+      if (!id) {
+        console.error('Usage: od product-item activate <id> [--owner <memId>]');
+        process.exit(2);
+      }
+      const body = {};
+      if (typeof flags.owner === 'string' && flags.owner.length > 0) {
+        body.ownerMembershipId = flags.owner;
+      }
+      const data = await postJsonToDaemon(
+        base,
+        `/api/product-items/${encodeURIComponent(id)}/activate`,
+        body,
+        headers,
+      );
+      if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      console.log(`[product-item] ${id} activated`);
+      return;
+    }
+    case 'close': {
+      const id = positional[0];
+      if (!id) {
+        console.error('Usage: od product-item close <id> --version <n> [--resolution ... | --resolution-file <path|->]');
+        process.exit(2);
+      }
+      if (!flags.version) {
+        console.error('--version <n> is required');
+        process.exit(2);
+      }
+      const resolution = await readResolutionText(flags);
+      const body = { version: Number(flags.version) };
+      if (resolution.length > 0) body.resolution = resolution;
+      const data = await postJsonToDaemon(
+        base,
+        `/api/product-items/${encodeURIComponent(id)}/close`,
+        body,
+        headers,
+      );
+      if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      console.log(`[product-item] ${id} closed`);
+      return;
+    }
+    case 'archive': {
+      const id = positional[0];
+      if (!id) {
+        console.error('Usage: od product-item archive <id> --version <n>');
+        process.exit(2);
+      }
+      if (!flags.version) {
+        console.error('--version <n> is required');
+        process.exit(2);
+      }
+      const data = await postJsonToDaemon(
+        base,
+        `/api/product-items/${encodeURIComponent(id)}/archive`,
+        { version: Number(flags.version) },
+        headers,
+      );
+      if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      console.log(`[product-item] ${id} archived`);
+      return;
+    }
+    case 'restore': {
+      const id = positional[0];
+      if (!id) {
+        console.error('Usage: od product-item restore <id> --version <n> [--owner <memId>]');
+        process.exit(2);
+      }
+      if (!flags.version) {
+        console.error('--version <n> is required');
+        process.exit(2);
+      }
+      const body = { version: Number(flags.version) };
+      if (typeof flags.owner === 'string' && flags.owner.length > 0) {
+        body.ownerMembershipId = flags.owner;
+      }
+      const data = await postJsonToDaemon(
+        base,
+        `/api/product-items/${encodeURIComponent(id)}/restore`,
+        body,
+        headers,
+      );
+      if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      console.log(`[product-item] ${id} restored`);
+      return;
+    }
+    case 'link-task': {
+      // SPLIT semantics: `POST /api/product-items/:id/tasks` creates a fresh
+      // ProductTask and links it as the product item's first link of this
+      // kind in one transaction. The body takes `title` (required) and
+      // optional `priority` — there is no `taskId` to send because the
+      // server allocates the task. The CLI keeps the `link-task` spelling
+      // for parity with the brief's sub-command list.
+      const id = positional[0];
+      if (!id) {
+        console.error('Usage: od product-item link-task <id> --title "<text>" [--priority low|medium|high|urgent]');
+        process.exit(2);
+      }
+      const title = typeof flags.title === 'string' ? flags.title.trim() : '';
+      if (!title) {
+        console.error('--title "<text>" is required');
+        process.exit(2);
+      }
+      const body = { title };
+      if (typeof flags.priority === 'string' && flags.priority.length > 0) {
+        body.priority = flags.priority;
+      }
+      const data = await postJsonToDaemon(
+        base,
+        `/api/product-items/${encodeURIComponent(id)}/tasks`,
+        body,
+        headers,
+      );
+      if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      console.log(
+        `[product-item] ${id} split task ${data.task?.readableNumber ?? data.task?.id ?? taskId}`,
+      );
+      return;
+    }
+    default:
+      console.error(`unknown subcommand: od product-item ${sub}`);
+      printProductItemHelp();
+      process.exit(2);
+  }
+}
+
+function printProductTaskHelp() {
+  console.log(`Usage:
+  od product-task list [--json]                                  List tasks.
+  od product-task get <id> [--json]                              Print one task.
+  od product-task create --title "<text>"
+                       [--priority low|medium|high|urgent]
+                       [--owner <memId>]
+                       [--delivery-target <ref>] [--json]
+                       [--criteria-file <path|->]                Acceptance criteria.
+  od product-task update <id> --version <n>
+                       [--title "<text>"] [--status pending|in-progress|...]
+                       [--priority ...] [--owner <memId>] [--json]
+  od product-task link-product-item <id> --product-item <piId>
+                       --kind requirement|bug [--json]
+
+Common options:
+  --as-membership <id>     Send x-od-membership-id.
+  --workspace <id>         Send x-od-workspace-id.
+  --daemon-url <url>       Override daemon URL.
+  --json                   Emit raw JSON.`);
+}
+
+async function runProductTask(args) {
+  if (args.length === 0 || args[0] === 'help' || args.includes('--help') || args.includes('-h')) {
+    printProductTaskHelp();
+    process.exit(args.length === 0 ? 2 : 0);
+  }
+  const sub = args[0];
+  const rest = args.slice(1);
+  const flags = parseFlags(rest, { string: PRODUCT_STRING_FLAGS, boolean: PRODUCT_BOOLEAN_FLAGS });
+  const base = (await cliDaemonBaseUrl(flags)).replace(/\/$/, '');
+  const headers = productHeaders(flags);
+  const positional = positionalArgs(rest, PRODUCT_STRING_FLAGS);
+
+  switch (sub) {
+    case 'list': {
+      const data = await productGetJson(base, '/api/product-tasks', headers);
+      if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      const rows = data?.productTasks ?? [];
+      if (rows.length === 0) {
+        console.log('No product tasks. Create one with `od product-task create --title "..."`.');
+        return;
+      }
+      for (const t of rows) {
+        console.log(`${t.id}\t${t.readableNumber ?? '-'}\t${t.title}\t${t.status ?? '-'}`);
+      }
+      return;
+    }
+    case 'get': {
+      const id = positional[0];
+      if (!id) {
+        console.error('Usage: od product-task get <id>');
+        process.exit(2);
+      }
+      const data = await productGetJson(
+        base,
+        `/api/product-tasks/${encodeURIComponent(id)}`,
+        headers,
+      );
+      if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      return;
+    }
+    case 'create': {
+      const title = typeof flags.title === 'string' && flags.title.length > 0 ? flags.title.trim() : '';
+      if (!title) {
+        console.error('Usage: od product-task create --title "<text>" [--priority ...] [--owner <memId>]');
+        process.exit(2);
+      }
+      const body = { title };
+      if (typeof flags.priority === 'string' && flags.priority.length > 0) body.priority = flags.priority;
+      if (typeof flags.owner === 'string' && flags.owner.length > 0) body.ownerMembershipId = flags.owner;
+      if (typeof flags['delivery-target'] === 'string' && flags['delivery-target'].length > 0) {
+        body.deliveryTarget = flags['delivery-target'];
+      }
+      const criteria = await readCriteriaText(flags);
+      if (criteria.length > 0) body.acceptanceCriteria = criteria;
+      const data = await postJsonToDaemon(base, '/api/product-tasks', body, headers);
+      if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      console.log(
+        `[product-task] created ${data.productTask?.readableNumber ?? '-'} `
+        + `(${data.productTask?.id ?? '-'})`,
+      );
+      return;
+    }
+    case 'update': {
+      const id = positional[0];
+      if (!id) {
+        console.error('Usage: od product-task update <id> --version <n> [--title ... | --status ...]');
+        process.exit(2);
+      }
+      if (!flags.version) {
+        console.error('--version <n> is required');
+        process.exit(2);
+      }
+      const body = { version: Number(flags.version) };
+      if (typeof flags.title === 'string' && flags.title.length > 0) body.title = flags.title;
+      if (typeof flags.status === 'string' && flags.status.length > 0) body.status = flags.status;
+      if (typeof flags.priority === 'string' && flags.priority.length > 0) body.priority = flags.priority;
+      if (typeof flags.owner === 'string' && flags.owner.length > 0) body.ownerMembershipId = flags.owner;
+      const criteria = await readCriteriaText(flags);
+      if (criteria.length > 0) body.acceptanceCriteria = criteria;
+      const data = await patchJsonToDaemon(
+        base,
+        `/api/product-tasks/${encodeURIComponent(id)}`,
+        body,
+        headers,
+      );
+      if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      console.log(`[product-task] updated ${id}`);
+      return;
+    }
+    case 'link-product-item': {
+      const id = positional[0];
+      if (!id) {
+        console.error('Usage: od product-task link-product-item <id> --product-item <piId> --kind requirement|bug');
+        process.exit(2);
+      }
+      const productItemId = typeof flags['product-item'] === 'string' ? flags['product-item'] : '';
+      if (!productItemId) {
+        console.error('--product-item <piId> is required');
+        process.exit(2);
+      }
+      const kind = typeof flags.kind === 'string' ? flags.kind : '';
+      if (kind !== 'requirement' && kind !== 'bug') {
+        console.error('--kind must be requirement or bug');
+        process.exit(2);
+      }
+      const data = await postJsonToDaemon(
+        base,
+        `/api/product-tasks/${encodeURIComponent(id)}/product-items`,
+        { productItemId, kind },
+        headers,
+      );
+      if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
+      console.log(`[product-task] ${id} linked ${kind} ${productItemId}`);
+      return;
+    }
+    default:
+      console.error(`unknown subcommand: od product-task ${sub}`);
+      printProductTaskHelp();
+      process.exit(2);
+  }
+}
+
+// PATCH/PUT helpers for product routes. Mirrors `postJsonToDaemon`'s
+// error envelope handling so the CLI's failure surface is uniform across
+// POST / PATCH / PUT. Product PATCH/PUT routes return JSON; failures go
+// through the same recoverable-error mapping as POST.
+async function patchJsonToDaemon(base, route, body, headers = {}) {
+  return sendJsonToDaemon(base, 'PATCH', route, body, headers);
+}
+
+async function putJsonToDaemon(base, route, body, headers = {}) {
+  return sendJsonToDaemon(base, 'PUT', route, body, headers);
+}
+
+async function sendJsonToDaemon(base, method, route, body, headers = {}) {
+  let resp;
+  try {
+    resp = await fetch(`${base}${route}`, {
+      method,
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    });
+  } catch (err) {
+    surfaceFetchError(err, base);
+    process.exit(3);
+  }
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    const errCode = data?.error?.code;
+    if (errCode && errCode in RECOVERABLE_EXIT_CODES) {
+      return exitWithStructuredError({
+        code:    errCode,
+        message: data.error.message ?? `HTTP ${resp.status}`,
+        data:    data.error.data,
+      });
+    }
+    console.error(`${method} ${route} failed: ${resp.status} ${JSON.stringify(data)}`);
+    process.exit(1);
+  }
+  return data;
 }
