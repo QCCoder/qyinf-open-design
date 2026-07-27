@@ -17,6 +17,7 @@ import {
 import type { LiveArtifact, LiveArtifactCreateInput, LiveArtifactUpdateInput } from './api/live-artifacts';
 import { DEFAULT_MEDIA_EXECUTION_POLICY } from './api/media';
 import type { HealthResponse } from './api/registry';
+import type { Membership, Workspace } from './api/workspaces';
 import type { ApiErrorResponse, ApiValidationErrorDetails } from './errors';
 import type { ChatSseEvent } from './sse/chat';
 import type { ProxySseEvent } from './sse/proxy';
@@ -323,4 +324,20 @@ export const exampleConnectorDetail: ConnectorDetail = {
   curatedToolNames: ['github.search_issues_and_pull_requests'],
   featuredToolNames: ['github.search_issues_and_pull_requests'],
   minimumApproval: 'auto',
+};
+
+export const exampleWorkspace: Workspace = {
+  id: 'ws_example',
+  name: 'Example',
+  slug: 'example',
+  createdAt: 0,
+};
+
+export const exampleMembership: Membership = {
+  id: 'mem_example',
+  workspaceId: 'ws_example',
+  userId: 'usr_example',
+  role: 'developer',
+  status: 'active',
+  createdAt: 0,
 };
