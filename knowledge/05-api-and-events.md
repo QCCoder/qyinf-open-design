@@ -56,7 +56,7 @@
 
 `/api/projects/*` 和既有 Project Studio 接口继续支持独立 Project、普通 Conversation、文件与 Artifact。由普通 Conversation 发起 Task 时，使用显式 Fork/快照操作创建新的专属 Conversation；不得把原 Conversation 原地转换。
 
-Task 路径下的 File/Artifact 列表、详情、搜索、预览、下载、引用和验收必须携带 Task 身份。授权判定为：同 Workspace/Project 且内容是 `project_global`、`ownerTaskId` 等于当前 Task，或存在授予当前 Task/版本的有效 Share Grant；仅有 Project 访问权不能读取其他 Task 的 `task_private` 内容。引用其他 Task 内容、创建 Share Grant 或提升为 Project 全局使用独立命令和权限：
+Task 路径下的 File/Artifact 列表、详情、搜索、预览、下载、引用和验收必须携带 Task 身份。授权先校验同 Workspace/Project，再按动作判定：`project_global` 或 `ownerTaskId` 等于当前 Task 可执行内容动作；有效 `reference` Grant 只允许版本元数据和引用关系，不能预览、下载或把内容注入 Task Context；有效 `read` Grant 才允许这些内容动作。仅有 Project 访问权不能读取其他 Task 的 `task_private` 内容，且 `reference` 授权拒绝时不得经错误、URL 或 Task Context 泄露内容或内容片段。引用其他 Task 内容、创建 Share Grant 或提升为 Project 全局使用独立命令和权限：
 
 ```text
 POST /api/tasks/:taskId/content-shares
@@ -64,7 +64,7 @@ DELETE /api/tasks/:taskId/content-shares/:grantId
 POST /api/projects/:projectId/content/:kind/:versionId/promote
 ```
 
-共享请求声明来源/目标 Task、内容版本和 `read|reference` 权限；提升请求声明理由与预期版本。两者均校验 Workspace、Project、Owner Task、版本、权限、幂等与审计。验收或 ResultReference API 不会隐式共享/提升内容；新版本需重新授权。
+共享请求声明来源/目标 Task、内容版本和 `read|reference` 权限；提升请求声明理由与预期版本。两者均校验 Workspace、Project、Owner Task、版本、权限、幂等与审计。`read` 蕴含 `reference`，但 `reference` 不蕴含内容读取；验收或 ResultReference API 不会隐式共享/提升内容；新版本需重新授权。
 
 ## 4. Task Context 与命令 API
 
@@ -72,7 +72,7 @@ Task Context 是对获授权 Skill 的只读视图，至少包含：
 
 - Task、关联 Requirement/Bug、交付目标、验收标准、进度与等待原因。
 - Project、专属 Conversation、已确认决策、回答、审批和已有 ResultReference。
-- 已授权的 Resource、Skill Snapshot、文件/Artifact 引用和必要的 Run 信息。
+- 已授权的 Resource、Skill Snapshot、文件/Artifact 引用和必要的 Run 信息；只有 Owner、`project_global` 或有效 `read` Grant 的文件/Artifact 内容可以注入 Context。`reference` Grant 只提供版本元数据和引用关系，绝不提供内容或内容片段。
 
 Skill 通过以下 command-style writes 回写：
 

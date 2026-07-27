@@ -61,6 +61,15 @@ Project Studio 消息、文件和 Artifact 只持久化一次。每个 File Vers
 
 `content_task_share_grants` 逐内容类型、逐 File/Artifact Version、逐目标 Task 保存 `read|reference` 权限、授予者、理由、时间和撤销信息；目标 Task 必须绑定同一 Project。`content_visibility_promotions` 保存从 Task 私有版本提升为 Project 全局的原 Owner Task、操作者、理由、时间和来源 Hash。共享与提升不复制对象；新版本不会继承旧 Share Grant、Promotion 或 Acceptance。Task 使用专属 Conversation、来源字段、`task_result_references` 与 `task_run_references` 引用这些记录，避免复制存储和上下文串线。
 
+Share Grant 的权限含义是固定 Contract，不得由调用方或 UI 放宽：
+
+| Grant | 可见信息/动作 | 明确禁止 |
+|---|---|---|
+| `reference` | 版本元数据（标识、类型、逻辑路径/名称、Hash、来源、可见性）以及建立/读取指向该版本的 Result Reference、Run Reference 等引用关系 | 内容预览、内容下载、将内容或内容片段注入 Task Context |
+| `read` | `reference` 的全部能力，加上内容预览、内容下载，以及将获授权版本的内容注入 Task Context | 无；仍受 Workspace、Project、版本有效性和撤销状态约束 |
+
+权限蕴含仅为 `read ⇒ reference`；`reference` 不蕴含任何内容读取能力。服务层必须按动作检查该版本的有效 Grant，而不是先以“可见”查询内容再由调用方隐藏结果。
+
 ### 资源、Skills、Knowledge 与外部效果
 
 - `resources`、`resource_bindings`、`knowledge_indexes`、`knowledge_proposals`
@@ -73,7 +82,7 @@ Project Studio 消息、文件和 Artifact 只持久化一次。每个 File Vers
 
 - 所有 Workspace 业务表包含非空 `workspace_id`。
 - 应用查询必须显式携带 Workspace；禁止无 Workspace 的通用 Repository 方法。
-- Task 路径下的 File/Artifact 查询还必须携带 `task_id`，并在数据库/服务层过滤 `project_global`、`owner_task_id = task_id` 或授予该 Task 的有效 Share Grant；只按 `project_id` 查询不能用于 Task Context。
+- Task 路径下的 File/Artifact 查询还必须携带 `task_id`，并在数据库/服务层过滤 `project_global`、`owner_task_id = task_id` 或授予该 Task 的有效 Share Grant；只按 `project_id` 查询不能用于 Task Context。对 `reference` Grant，只能返回版本元数据和引用关系；预览、下载与 Task Context 内容注入必须要求 `read`（或同等的 Owner/`project_global` 内容访问权）。
 - PostgreSQL Row Level Security 是纵深防御，不替代应用鉴权。
 - 对象存储对象使用不可猜测标识和短期签名 URL；下载前验证 Workspace 与对象授权。
 - 搜索与向量查询先过滤 Workspace、Resource Binding 和可见性，再返回内容。

@@ -21,11 +21,11 @@ Product Goal → Requirement/Bug → Task → Acceptance Criteria
 | R-001 | Workspace 管理与隔离 | 管理员权限受 Workspace 限制；跨 Workspace 访问和 Worker 残留访问被拒绝且不泄露对象存在性 | 权限单元测试、跨租户 API/下载/检索 Contract 测试和 Worker 清理集成测试 |
 | R-002、R-003 | 产品事项与 Task | Requirement/Bug 具有独立结构化详情与 `draft|active|closed|archived` 非执行生命周期、Owner、Labels；每个 Task 最多关联一个 Requirement 和一个 Bug；聚合及 ProductItem 状态不替代/改变 Task 状态 | 领域约束与 ProductItem API Contract 测试覆盖生命周期合法/非法转换、激活无 Owner、跨 Workspace Owner/Label 拒绝、关闭/恢复不级联 Task、关联第二个同类型事项拒绝；拆分/聚合 UI/CLI 双入口 E2E 验证正常行为 |
 | R-004 | Project 独立性与资源可选性 | Project 可独立使用；无 Git、Knowledge、部署权限或代码资源的 Workspace/Project 仍可工作 | 独立 Project、无代码 Project 和未授权代码 Skill 的端到端测试 |
-| R-005 | Task、Project、专属 Conversation 与内容隔离 | 每个 AI Task 只有一个 Project/专属 Conversation；File/Artifact 区分 Project 全局、Task 私有和逐版本明确共享；默认私有、共享/提升受权且新版本不继承 | 绑定约束、普通 Conversation Fork、内容 Owner/Visibility/Share Grant 存储约束测试；同 Project 两 Task 的列表/搜索/详情/预览/下载/Task Context/引用/验收跨 Task 拒绝 Contract/E2E；显式共享、撤销、提升、新版本重新授权的正反测试 |
+| R-005 | Task、Project、专属 Conversation 与内容隔离 | 每个 AI Task 只有一个 Project/专属 Conversation；File/Artifact 区分 Project 全局、Task 私有和逐版本明确共享；默认私有、共享/提升受权且新版本不继承；`reference` 仅限元数据和引用关系，`read` 才可读取内容 | 绑定约束、普通 Conversation Fork、内容 Owner/Visibility/Share Grant 存储约束测试；同 Project 两 Task 的列表/搜索/详情/预览/下载/Task Context/引用/验收跨 Task 拒绝 Contract/E2E；对 reference-only 授权分别断言元数据/引用成功，而预览、下载、Task Context 内容注入均被拒绝且不泄露内容；显式 read 共享、撤销、提升、新版本重新授权的正反测试 |
 | R-006 | Task Studio 与 Project Studio | Task Studio 复用 Project Studio 的 Conversation、文件与 Artifact 数据，并展示 Task 管理与验收外壳 | 持久化引用集成测试、组件回归测试和 Task Studio 端到端测试 |
 | R-007 | Task 状态、等待和验收权威 | 等待条件解决后可受权恢复；请求者/决策者/前置条件完整；接受完成，拒绝/返工回到进行中或有效等待；证据失效可审计返工；Skill/Worker 不能决策；自动验收受风险限制 | 状态机/Acceptance 单元测试；等待-回答-恢复、拒绝/返工、并发决定、失效重开 Contract 测试；低风险客观自动接受正例及生产/迁移/权限/不可逆自动接受拒绝 E2E |
 | R-008 | 证据化软件交付 | 测试、Commit、PR、合并、部署、生产验证和回滚均可追溯；外部效果不因重试重复；生产失败只影响范围包含生产或被其失效证据的 Task | Result Reference、目标/证据关系单元测试；Inbox/Outbox 与外部效果去重集成测试；“生产验证目标被失败阻止”和“PR 目标不因后续生产失败重开”成对 E2E，以及证据失效返工测试 |
-| R-009 | Task Context 与 Skill 命令 | 只有获授权上下文可见；Task commands 受 Schema、权限、内容 Visibility/Share Grant、幂等、前置条件和审计约束 | Context/命令单元测试、同 Project 跨 Task 内容拒绝 API Contract 测试、Mock CLI 与 Worker 隔离/恢复集成测试 |
+| R-009 | Task Context 与 Skill 命令 | 只有获授权上下文可见；Task commands 受 Schema、权限、内容 Visibility/Share Grant、幂等、前置条件和审计约束；reference-only 不能把内容注入 Context | Context/命令单元测试、同 Project 跨 Task 内容拒绝 API Contract 测试、reference-only Context 内容注入拒绝且仅保留元数据/引用的负向测试、Mock CLI 与 Worker 隔离/恢复集成测试 |
 | R-010 | Knowledge 审核与 Citation | Citation 可追溯；Proposal 必经审核、合并和再索引后才成为可信 Knowledge | Citation 权限测试、Proposal 合并/索引集成测试和 Knowledge 审核端到端测试 |
 | R-011 | Web 与 `od` CLI 对等 | ProductItem、Task、Project、Task Context commands、Interaction、Knowledge、Skill、Acceptance、External Result 的每项业务操作均有双入口并使用同一 Contract/授权/状态/幂等/审计路径 | 按下述逐能力清单运行端点/DTO Contract、`od --json`/`--prompt-file`、Web/CLI 同 fixture 双入口 E2E；任一业务动作只有单入口即失败 |
 
@@ -46,9 +46,9 @@ Product Goal → Requirement/Bug → Task → Acceptance Criteria
 ## 3. 测试层级
 
 - 单元测试覆盖 ProductItem/Task 聚合、Task 状态、Acceptance、Task Context 命令、权限、Result Reference、幂等键和 Knowledge Proposal。
-- Contract 测试覆盖 `/api/*` DTO、SSE 向前兼容、`od --json`、`--prompt-file`、ProductItem 生命周期、Task/Project/Conversation 绑定、同 Project 跨 Task File/Artifact 拒绝以及跨 Workspace 拒绝。
+- Contract 测试覆盖 `/api/*` DTO、SSE 向前兼容、`od --json`、`--prompt-file`、ProductItem 生命周期、Task/Project/Conversation 绑定、同 Project 跨 Task File/Artifact 拒绝以及跨 Workspace 拒绝；reference-only 对元数据/引用允许、对预览/下载/Task Context 内容注入拒绝，并验证拒绝响应不含内容、片段或可下载 URL。
 - 集成测试覆盖 PostgreSQL 事务、Outbox/Inbox、对象与 Artifact 原子性、Owner/Visibility/Share Grant、Worker Lease、短期凭据、Mock CLI、Resource 版本、Proposal 合并与外部效果去重。
-- 端到端测试覆盖 Requirement 和 Bug 拆分、ProductItem Owner/Labels/关闭不级联、独立 Project、无代码 Project、Task Studio 复用、同 Project 两 Task 私有内容拒绝与显式共享、Interaction 身份/版本绑定和等待恢复、验收接受/拒绝/返工、生产目标失败阻止与 PR 目标不受后续失败影响。
+- 端到端测试覆盖 Requirement 和 Bug 拆分、ProductItem Owner/Labels/关闭不级联、独立 Project、无代码 Project、Task Studio 复用、同 Project 两 Task 私有内容拒绝与显式共享、reference-only 的元数据/引用可用与预览/下载/Task Context 内容访问拒绝、Interaction 身份/版本绑定和等待恢复、验收接受/拒绝/返工、生产目标失败阻止与 PR 目标不受后续失败影响。
 - 回归测试覆盖 OD Project Studio、Conversation、文件、Artifact、Question Form、标准 `SKILL.md` 与 AI CLI Adapter。
 
 ## 4. 迁移与发布门禁
