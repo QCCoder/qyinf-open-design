@@ -1,7 +1,8 @@
 # 安全与部署设计
 
-- 状态：已按产品模型重整，待实施验证
+- 状态：已批准的设计基线，待实施验证
 - 更新时间：2026-07-27
+- 来源：`docs/superpowers/specs/2026-07-26-product-management-and-od-boundary-design.md`
 - 依赖：`02-system-architecture.md`、`04-data-storage.md`、`06-worker-and-ai-cli.md`
 
 ## 1. 信任边界
@@ -30,9 +31,10 @@ Git / AI CLI / deployment / external services
 
 ## 3. Worker、凭据与供应链
 
-- 每个 Worker 同时只服务一个 Workspace；Job 使用独立身份或等价强隔离，目录、进程、环境、临时凭据和网络出口相互隔离。
-- Worker 只领取短期、Job Scope 凭据；长期凭据只保存于 Secret Manager，且不得进入 Message、Artifact、Task Context、命令参数或普通日志。
+- 每个 Worker 同时只服务一个 Workspace；每个 Run 在当前 Lease 下使用独立身份或等价强隔离，目录、进程、环境、临时凭据和网络出口相互隔离。
+- Worker 只领取绑定当前 Run 与 Lease 的短期凭据；长期凭据只保存于 Secret Manager，且不得进入 Message、Artifact、Task Context、命令参数或普通日志。
 - Lease、Fence Token、资源限额和清理验证防止迟到写入与残留访问；清理失败的 Worker 退出调度。
+- 同一 Project 的 Task 私有 File/Artifact 也属于授权边界；Worker、下载、预览、搜索和 Task Context 均校验 Owner Task、Visibility、Version 与 Share Grant，Project 访问权不能替代 Task 授权。
 - Git 写入仅允许受 Policy 授权的 Task 分支与远端；未信任 Skill 默认没有 Shell、网络、凭据或 Git 写入能力。
 - Skill、脚本、工具链和运行 Snapshot 进入审计；发布版本内容不可变，Capability 扩张必须重新授权。
 
@@ -40,7 +42,7 @@ Git / AI CLI / deployment / external services
 
 生产合并和部署是完整支持的交付能力，不是被排除的范围。默认要求人工批准；数据迁移、权限变更和不可逆操作始终要求人工批准。Task 必须先声明交付目标，外部效果以 Result Reference 和意图键去重。
 
-生产验证失败或已触发回滚时，Task 不能完成；系统保留验证、回滚和批准记录，等待有权主体决定后续处理。PR、合并、部署、通知和回滚都必须经过 Capability 授权、审计与幂等检查。
+生产验证失败或已触发回滚时，只有在生产验证/回滚属于当前 Task 的声明交付目标或验收标准，或失败明确使目标证据失效时，才阻止完成或使既有 Acceptance 失效并进入返工。以 PR 创建等较早环节为目标的 Task 不因后续关联生产失败而被隐式重开；系统保留结果并创建/关联后续 Task。PR、合并、部署、通知和回滚都必须经过 Capability 授权、审计与幂等检查。
 
 ## 5. 审计、部署与恢复
 

@@ -1,7 +1,8 @@
 # 领域模型与状态机
 
-- 状态：完整草案，等待统一审核
+- 状态：已批准的设计基线，待实施验证
 - 更新时间：2026-07-27
+- 来源：`docs/superpowers/specs/2026-07-26-product-management-and-od-boundary-design.md`
 - 依赖：`01-product-design.md`、`02-system-architecture.md`
 
 ## 1. 聚合关系与基数
@@ -66,6 +67,23 @@ Bug 保存现象、环境、复现信息、期望行为和关联 Tasks。Bug 可
 
 关联记录保存 ProductItem、Task、来源关系、创建者与时间。关联不可把产品事项字段复制为 Task 当前状态，也不可让产品事项的汇总操作改变任何 Task 的交付目标、验收或负责人。
 
+### ProductItem 生命周期、Owner 与 Labels
+
+ProductItem 使用独立于 Task 的产品治理生命周期：
+
+```text
+draft → active → closed → archived
+          ↑         │         │
+          └─────────┴─────────┘
+```
+
+- `draft`：结构化详情尚在整理。
+- `active`：正在进行产品判断、拆分或跟踪；进入前必须有 `owner_membership_id`。
+- `closed`：Owner 已记录处置结论和原因；这不代表任何 Task 已完成。
+- `archived`：保留历史但从默认视图隐藏；恢复到 `active` 必须重新校验 Owner。
+
+核心字段包括 `creator_membership_id`、可空的 `owner_membership_id`、`lifecycle_state`、`resolution`、`closed_at`、`archived_at` 与乐观并发 `version`。Owner 必须是当前 Workspace 的有效 Membership；关闭、归档、恢复和更换 Owner 都写入审计，但不能级联改变关联 Task。Workspace Label 是受管理的分类实体，ProductItem 与 Label 多对多关联；Label 不授予权限、不作为执行状态，也不触发 Task 转换。
+
 ## 4. Task、Project 与 Conversation
 
 ### Task
@@ -89,6 +107,14 @@ Project 拥有普通 Conversation 和 Task 专属 Conversation。普通 Conversa
 
 从普通 Conversation 创建 Task 时，系统创建新的专属 Conversation，并保存可见消息 Fork 或快照；原 Conversation 不被原地转换。Task 产生的文件版本和 Artifact 记录来源 Task、Conversation 和 Run，但不会让同一 Project 的其他 Task 共享该 Task 的上下文或证据。
 
+每个 Project File Version 和 Artifact Version 必须保存 `workspace_id`、`project_id`、可空 `owner_task_id`、`source_conversation_id`、可空 `source_run_id` 与 `visibility`：
+
+- `project_global` 要求 `owner_task_id = null`，由普通 Project 上下文创建，或由有权主体从某个 Task Version 显式提升。
+- `task_private` 要求 `owner_task_id` 指向来源 Task，是 Task 专属 Conversation/Run 输出的默认值。
+- `explicit_shared` 要求保留来源 `owner_task_id`，并存在至少一个逐版本、逐目标 Task 的 Share Grant。
+
+Share Grant 保存内容类型、File/Artifact Version、来源 Owner Task、目标 Task、权限（读取/引用）以及授予者、理由、时间和撤销信息。共享不复制内容、不转移所有权；提升为 `project_global` 是另一条高权限命令。新版本不继承旧版本的 Share Grant 或 Acceptance。Task 只能读取 Project 全局内容、本 Task 拥有的私有内容或明确授予本 Task 的版本；同一 Project、相同 Membership 或知道对象 ID 都不足以越过此不变量。
+
 ## 5. 执行、结果与验收
 
 ### Run 与 RunReference
@@ -101,18 +127,26 @@ ResultReference 是 Task 对结果的结构化引用，可指向 Artifact、测�
 
 ### Acceptance
 
-Acceptance 保存声明的交付目标、需要的证据、验收人、验收结论和时间。Artifact 获批、PR 创建、合并、部署或生产验证都可以是不同 Task 的交付目标；系统不把任何一个环节默认视为完成。
+Acceptance 保存交付目标版本、需要的证据、请求者、`acceptance_decider_id`/决策角色、请求时间、结论、原因、决定时间和失效信息。Artifact 获批、PR 创建、合并、部署或生产验证都可以是不同 Task 的交付目标；系统不把任何一个环节默认视为完成。
+
+请求验收前，Task 必须处于“进行中”，声明目标版本已冻结，所需 ResultReference 仍有效且对验收人可见，并且没有未解决阻塞。Task 负责人、创建者或有权成员可请求；Skill 只能提交 `request_acceptance`，由 Task Service 校验并代表系统记录请求。决策者必须是当前 Workspace 中拥有 `task.acceptance.decide` 的主体；Skill、Worker 与 Run 不能决策。
+
+接受会在同一事务内再次校验目标、证据和权限并进入“已完成”。拒绝或要求返工保存具体原因和证据结论并回到“进行中”；只有确实需要等待用户、审批或外部条件时，才进入带完整等待元数据的“等待处理”。低风险、客观、可重复目标可由 Workspace Policy 指定的确定性判定器自动接受；生产合并/部署/验证、数据迁移、权限变更和不可逆操作必须由人工决策。
 
 ## 6. Task 状态与不变量
 
 面向用户的状态只有：
 
 ```text
-待处理 → 进行中 → 等待处理 → 待验收 → 已完成
-                    ↘ 已取消
+待处理 → 进行中 | 已取消
+进行中 → 等待处理 | 待验收 | 已取消
+等待处理 → 进行中 | 已取消
+待验收 → 已完成 | 进行中（拒绝/返工）| 等待处理（明确等待条件）| 已取消
+已完成 → 进行中（目标证据被正式判定失效）
+已取消 → 无后续转换
 ```
 
-“等待处理”必须保存机器可读原因和建议恢复动作。Run 失败、外部服务异常或缺少用户回答不会自行宣布 Task 失败或完成。
+“等待处理”必须保存机器可读 `waiting_reason`、`resume_condition`、等待对象、可空期限和建议恢复动作。等待 Interaction/外部条件解决后，原请求者、负责人或拥有 `task.resume` 权限的主体可以请求恢复；Task Service 重新校验权限、条件和互斥 Run 后转回“进行中”。Run 失败、外部服务异常或缺少用户回答不会自行宣布 Task 失败或完成。
 
 不变量：
 
@@ -121,8 +155,10 @@ Acceptance 保存声明的交付目标、需要的证据、验收人、验收结
 3. Task Conversation belongs to the same Project and Workspace.
 4. Skill cannot directly transition Task state.
 5. Completion requires the declared delivery target and acceptance evidence.
+6. Task-private File/Artifact access requires ownership or an explicit version grant.
+7. Production failure blocks completion only when production is within the declared target/criteria or invalidates target evidence.
 
-Task Service 是状态、验收与完成的唯一权威。取消不能由 Skill 自动恢复；需要继续时由有权主体创建新的 Run、恢复操作或新的 Task，并留下审计。
+Task Service 是状态、验收与完成的唯一权威。若已完成 Task 的目标证据后来被正式判定失效，Task Service 在有权决策和审计下使 Acceptance 失效并转回“进行中”。与较早终点 Task 只有关联关系的后续生产失败仅作为外部结果并触发后续 Task，不隐式阻止或重开原 Task。取消不能由 Skill 自动恢复；需要继续时由有权主体创建新的 Task，并留下审计。
 
 ## 7. Interaction、Resource 与 Skill
 

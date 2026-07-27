@@ -1,7 +1,8 @@
 # 总体系统架构
 
-- 状态：完整草案，等待统一审核
+- 状态：已批准的设计基线，待实施验证
 - 更新时间：2026-07-27
+- 来源：`docs/superpowers/specs/2026-07-26-product-management-and-od-boundary-design.md`
 - 依赖：`01-product-design.md`
 
 ## 1. 架构目标与边界
@@ -59,7 +60,7 @@ Browser / od CLI / Enterprise WeChat / Email
 
 `apps/web` 的 Task Studio shell 提供：
 
-- 产品事项入口：Requirement 与 Bug 的字段、关联和 Task 汇总。
+- 产品事项入口：Requirement 与 Bug 的非执行生命周期、Owner、Labels、字段、关联和 Task 汇总。
 - Task 入口：负责人、优先级、状态、交付目标、验收标准、问题、结果与审计。
 - 管理入口：Workspace、成员、资源、Skill Installation、集成与策略。
 - 对 Task 专属 Conversation、Artifact、进度和验收的统一视图。
@@ -74,7 +75,7 @@ Project Studio 保留 OD 的通用 AI 工作空间能力：
 - 文件工作区、文件版本、Artifact 与预览。
 - Skill 选择、AI CLI Adapter、消息流和 Run 历史。
 
-一个 AI Task 绑定一个 Project 和一条专属 Conversation。纯人工 Task 可以未绑定；Project 也可以完全不关联 Task。Task Studio 只引用 Project Studio 已持久化的消息、文件和 Artifact。
+一个 AI Task 绑定一个 Project 和一条专属 Conversation。纯人工 Task 可以未绑定；Project 也可以完全不关联 Task。Task Studio 只引用 Project Studio 已持久化的消息、文件和 Artifact。Task 专属 Conversation/Run 产生的 File/Artifact 默认为 Task 私有；Project 全局内容和逐 Task 明确共享的版本由 Project Studio 保存同一份内容、由 Task Service 统一授权。
 
 ### 3.3 控制面
 
@@ -147,9 +148,11 @@ Task Service assembles authorized Task Context
 Skill / integration reports Artifact, test, Commit, PR, deployment, or other result
 → Task Service validates and writes Task Result Reference
 → declared delivery target is evaluated
-→ user or authorized policy records acceptance evidence
+→ authorized acceptance decider (or narrowly configured objective policy) records acceptance evidence
 → Task becomes completed only when target and evidence both satisfy requirements
 ```
+
+等待条件解决后，Task Service 通过受权恢复命令把“等待处理”转回“进行中”。验收拒绝或要求返工会保留结论并转回“进行中”，需要新外部条件时才转入“等待处理”。自动验收只适用于 Policy 明确声明的低风险、客观判定目标；Skill、Worker 与 Run 不能成为验收决策者。
 
 ## 6. 一致性与故障边界
 
@@ -157,6 +160,7 @@ Skill / integration reports Artifact, test, Commit, PR, deployment, or other res
 - 队列、Webhook、Worker 事件和通知按至少一次投递处理，消费者必须幂等。
 - 外部副作用先保存意图和最终结果，使用 Task Result Reference 与外部效果记录防止重复 PR、部署或通知。
 - Worker 丢失不会丢失 Task、Project、消息、Artifact 或 Run 历史；失败后的继续处理会在同一 Task 专属 Conversation 创建新 Run。
+- Task Context 和 File/Artifact API 在每次读取、搜索、下载、引用、共享和验收时校验 Owner Task、Visibility、版本与 Share Grant；同 Project 不自动产生跨 Task 访问权。
 - 对象存储不可用时不得把 Artifact 标记为 ready。
 - 一个 Workspace 的故障、配额或恶意 Task 不得占用其他 Workspace 的凭据、数据或执行环境。
 

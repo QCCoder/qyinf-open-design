@@ -1,6 +1,6 @@
 # 可点击原型范围
 
-- 状态：已按产品模型重整，等待信息架构实施
+- 状态：已批准的原型范围，待实施验证
 - 更新时间：2026-07-27
 - 来源：[01-product-design.md](../01-product-design.md)、[11-ui-and-prototype.md](../11-ui-and-prototype.md)
 
@@ -10,15 +10,16 @@
 
 ## 必须出现的页面与可点击行为
 
-1. Requirement/Bug 统一列表，支持类型筛选，并进入各自结构化详情。
-2. Requirement 详情展示目标、决定、原型引用、关联 Tasks 与聚合进度；Bug 详情展示现象、环境、复现、验证与关联 Tasks。
+1. Requirement/Bug 统一列表，支持类型、`draft|active|closed|archived`、Owner 和 Labels 筛选，并进入各自结构化详情。
+2. Requirement 详情展示 Owner、Labels、目标、决定、原型引用、关联 Tasks 与聚合进度；Bug 详情展示 Owner、Labels、现象、环境、复现、验证与关联 Tasks；关闭/恢复产品事项不改变 Task。
 3. 从任一产品事项拆分并创建多个 Tasks，Task 显示交付目标与验收标准。
-4. Task Studio 显示 Task header、产品事项 context、状态/结果/验收 panels，以及复用的 Project Studio 中心区。
+4. Task Studio 显示 Task header、产品事项 context、状态/结果/验收 panels，以及复用的 Project Studio 中心区；File/Artifact 标记 Project 全局、本 Task 私有或明确共享。
 5. Task 绑定 Project 后创建一条专属 Conversation；原 Project 的普通 Conversation 保持不变。
 6. 一个无代码 Project 可独立创建、聊天、上传文件和运行，不展示 Git 或部署为必填项。
 7. 模拟已安装 Skill 读取受授权 Task Context，并通过受控命令报告进度、Artifact 或验证结果。
-8. Task 只有在声明交付目标匹配结果、且用户记录验收证据后才可完成。
+8. Task 只有在声明交付目标匹配结果、且有权决策者记录验收证据后才可完成；原型覆盖等待恢复、验收拒绝/返工，并说明生产目标不得自动验收。
 9. Knowledge 页面展示 Git Resource、Citation、Proposal Diff、评审、合并和再索引状态。
+10. 同一 Project 的第二个 Task 看不到第一个 Task 的私有 File/Artifact；用户显式共享具体版本后才可查看，新版本重新回到私有。
 
 ## 主流程
 

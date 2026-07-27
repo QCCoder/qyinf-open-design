@@ -1,7 +1,8 @@
 # AI 自动开发 SaaS Knowledge
 
-- 状态：书面规格审核稿
-- 更新时间：2026-07-26
+- 状态：已批准的 Knowledge 设计基线，待实施验证
+- 更新时间：2026-07-27
+- 来源：`docs/superpowers/specs/2026-07-26-product-management-and-od-boundary-design.md`
 - 适用范围：AI 自动开发公网 SaaS
 
 本目录是产品设计、需求、原型范围和执行进度的 Knowledge 根目录。它使后续参与者能从已确认文档恢复产品目标、边界、决策和验证证据，而不依赖易失的聊天上下文。
@@ -47,4 +48,4 @@
 
 ## 维护要求
 
-每份设计、需求或进度文档应标明状态、更新时间和来源。Requirement、Bug、Task、Project、Conversation、Artifact、Skill、Knowledge Resource 和 Task Result Reference 的含义以 `01-product-design.md` 为准。新增细节必须引用该模型，而不是创建平行实体、状态机或完成定义。
+每份设计、需求、原型或进度文档应标明状态、更新时间和来源；细化设计还应标明依赖。Requirement、Bug、Task、Project、Conversation、Artifact、Skill、Knowledge Resource 和 Task Result Reference 的含义以 `01-product-design.md` 为准。新增细节必须引用该模型，而不是创建平行实体、状态机或完成定义。

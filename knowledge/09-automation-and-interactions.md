@@ -1,7 +1,8 @@
 # Automation 与 Interaction
 
-- 状态：已按产品模型重整，待实施验证
+- 状态：已批准的设计基线，待实施验证
 - 更新时间：2026-07-27
+- 来源：`docs/superpowers/specs/2026-07-26-product-management-and-od-boundary-design.md`
 - 依赖：`05-api-and-events.md`、`07-skills-and-workflows.md`
 
 ## 1. 自动化原则
@@ -15,7 +16,7 @@ Automation 只能：
 - 发送 Task 问题或审批请求。
 - 观察外部结果。
 
-它不得引入独立状态模型，不得替代 Task Service 的状态、验收或完成决定，也不得用 AI 文本覆盖 Policy。
+它不得引入独立状态模型，不得替代 Task Service 的状态、验收或完成决定，也不得用 AI 文本覆盖 Policy。自动化可以提交 `request_acceptance`，但只有 Workspace Policy 明确配置的低风险、客观判定器才可决策；生产合并/部署/验证、数据迁移、权限变更和不可逆操作固定要求人工验收。
 
 ## 2. Rule 与 Policy
 
@@ -46,4 +47,4 @@ Workspace 有并发、时间、Token 和金额预算；调度器对低优先级 
 
 Task Studio 是问题和审批的首要入口，刷新后可恢复待回答或只读的已结束状态。企业微信和邮件只能通过签名入口、唯一回复地址或受验证的 Callback 关联 Interaction；群机器人仅用于通知。
 
-第一份合法回答在同一事务中写入 Answer、Conversation、Task Event、Audit 和 Outbox，并将 Interaction 标记为 answered。迟到回答返回已接受版本，不重复启动 Run。渠道失败可以重试或回退，不能阻塞其他 Task，也不能在通知中泄露代码、凭据或敏感附件。
+第一份合法回答在同一事务中写入 Answer、Conversation、Task Event、Audit 和 Outbox，并将 Interaction 标记为 answered。若该 Interaction 正是当前 `waiting_reason`/`resume_condition` 的等待对象，Task Service 记录条件已满足；原请求者、负责人或 `task.resume` 权限主体随后可通过统一恢复命令回到“进行中”，自动化不能绕过恢复前置条件。迟到回答返回已接受版本，不重复启动 Run。渠道失败可以重试或回退，不能阻塞其他 Task，也不能在通知中泄露代码、凭据或敏感附件。

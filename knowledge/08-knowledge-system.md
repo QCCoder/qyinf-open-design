@@ -1,7 +1,8 @@
 # Knowledge 系统设计
 
-- 状态：已按产品模型重整，待实施验证
+- 状态：已批准的设计基线，待实施验证
 - 更新时间：2026-07-27
+- 来源：`docs/superpowers/specs/2026-07-26-product-management-and-od-boundary-design.md`
 - 依赖：`01-product-design.md`、`04-data-storage.md`、`07-skills-and-workflows.md`
 
 ## 1. 定位与真相源

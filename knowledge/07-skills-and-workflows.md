@@ -1,7 +1,8 @@
 # Skills 与 Task Integration
 
-- 状态：完整草案，等待统一审核
+- 状态：已批准的设计基线，待实施验证
 - 更新时间：2026-07-27
+- 来源：`docs/superpowers/specs/2026-07-26-product-management-and-od-boundary-design.md`
 - 依赖：`03-domain-model.md`、`06-worker-and-ai-cli.md`
 
 文件名作为 Knowledge 索引中的稳定引用保留；本文件的责任是“Skills and Task Integration”，不定义面向用户的通用编排平台。
@@ -61,7 +62,7 @@ Skill Package 表示稳定身份与来源；Skill Version 表示不可变发布�
 
 ## 4. Task Context 与命令
 
-运行中的 Skill 获得只读 Task Context：Task、关联 Requirement/Bug、交付目标、验收标准、Project、专属 Conversation、获授权资源、已确认回答/审批和已有结果。它只能发起：
+运行中的 Skill 获得只读 Task Context：Task、关联 Requirement/Bug、交付目标、验收标准、Project、专属 Conversation、获授权资源、已确认回答/审批和已有结果。File/Artifact 仅在 Project 全局、当前 Task 所有或逐版本显式共享给当前 Task 时可见。它只能发起：
 
 ```text
 append_progress
@@ -74,7 +75,7 @@ request_acceptance
 suggest_field_change
 ```
 
-每个命令由 Task Service 执行 Workspace/Task authorization、schema validation、idempotency、state preconditions、timeline output 和 audit output。`suggest_field_change` 只是建议；字段、状态、权限、审批和完成必须由有权的原生产品操作或 Task Service 决定。
+每个命令由 Task Service 执行 Workspace/Task authorization、schema validation、idempotency、state preconditions、timeline output 和 audit output；File/Artifact 引用额外校验 Owner Task、Visibility、Version 与 Share Grant。`suggest_field_change` 只是建议；字段、状态、权限、审批和完成必须由有权的原生产品操作或 Task Service 决定。Skill 不能共享/提升内容、恢复等待 Task、接受/拒绝验收或使 Task 完成；它只能报告事实或请求相应动作。
 
 ## 5. Run Snapshot 与可追溯性
 

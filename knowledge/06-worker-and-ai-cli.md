@@ -1,7 +1,8 @@
 # Worker 与本地 AI CLI
 
-- 状态：完整草案，等待统一审核
+- 状态：已批准的设计基线，待实施验证
 - 更新时间：2026-07-27
+- 来源：`docs/superpowers/specs/2026-07-26-product-management-and-od-boundary-design.md`
 - 依赖：`02-system-architecture.md`、`05-api-and-events.md`
 
 ## 1. 原则
@@ -40,7 +41,7 @@ Worker 通过 Lease 和 Fence Token 证明当前写入权。失联或取消后�
 Task Service 组装不可变、最小必要的 Context，包含：
 
 - Task、关联 Requirement/Bug、交付目标、验收标准、已确认决策、问题和已有 ResultReference。
-- Project、专属 Conversation 摘要、必要 Message 引用、Project File 与 Artifact 索引。
+- Project、专属 Conversation 摘要、必要 Message 引用，以及只包含 `project_global`、当前 Task 所有或显式共享给当前 Task 版本的 Project File/Artifact 索引。
 - 已批准的 Resource Binding、代码/Knowledge 版本、Skill Snapshot、AI CLI Capability、预算、超时和网络策略。
 - 已批准的外部副作用范围与必要的审核信息。
 
@@ -56,7 +57,7 @@ Adapter 统一输出 `text_delta`、`assistant_message`、`tool_started`、`tool
 
 - 每个 Resource Binding 固定到 Commit、角色和访问模式；代码与 Knowledge 分别授权，读写限制由 Sandbox 强制。
 - 可写代码资源从固定基线创建 Task 分支；多仓库分别记录基线、验证、Commit 和 PR。
-- Worker 观察文件变化并计算 Hash；普通文件成为 Project File Version，满足产物契约的文件集合成为 Artifact。
+- Worker 观察文件变化并计算 Hash；普通文件成为 Project File Version，满足产物契约的文件集合成为 Artifact。Task Run 输出默认写为当前 Task 的 `task_private`，Worker 无权创建 Share Grant 或提升为 `project_global`。
 - 上传、Hash 验证与数据库提交完成后，Artifact 才可 ready。
 - Skill 通过 `attach_artifact`、`report_verification`、`report_external_result` 等 Task commands 提交事实；Task Service 写入 ResultReference、Timeline 和审计。
 
@@ -67,4 +68,5 @@ PR、部署、通知和回滚等外部效果在执行前检查已有 ResultRefer
 - 用户取消后，控制面撤销 Lease 与临时授权；Worker 终止 CLI 并上报最后事件。
 - Worker 失联后 Lease 到期；新的 Run 可在同一 Task 专属 Conversation 继续，重新检出固定资源并检查已有消息、Artifact、Commit、PR 与外部效果。
 - 无法安全重复的副作用保留为待处理事实，等待有权主体决定，而非自动重做。
+- 恢复 Run 重新组装当前 Task Context；不得因为复用同一 Project 沙箱、路径或缓存而带入其他 Task 私有 File/Artifact。
 - 本地开发可在单机运行控制面和 Worker，但仍使用正式 Worker 协议；生产环境必须以独立身份和权限运行。
