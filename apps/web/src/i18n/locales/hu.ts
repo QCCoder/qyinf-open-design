@@ -629,6 +629,17 @@ export const hu: Dict = {
   'entry.navDesignSystems': 'Tervezőrendszerek',
   'entry.navBrands': 'Márkacsomag',
   'entry.navIntegrations': 'Integrációk',
+  'entry.navProductItems': 'Produtelemek',
+  'entry.navProductTasks': 'Produktum-feladatok',
+  'productItems.title': 'Produtelemek',
+  'productItems.createRequirement': 'Követelmény létrehozása',
+  'productItems.createBug': 'Hiba létrehozása',
+  'productItems.lifecycle.draft': 'Piszkozat',
+  'productItems.lifecycle.active': 'Aktív',
+  'productItems.lifecycle.closed': 'Lezárt',
+  'productItems.lifecycle.archived': 'Archivált',
+  'productItems.closeHintNoTaskChange': 'Az elem lezárása nem módosítja a hozzárendelt terveket vagy feladatokat.',
+  'productTasks.title': 'Produktum-feladatok',
   'workspaceTabs.project': 'Projekt',
   'workspaceTabs.pluginDetails': 'Plugin részletei',
   'workspaceTabs.marketplace': 'Marketplace',
@@ -4096,3 +4107,4 @@ export const hu: Dict = {
   'ds.repoConnectCardBody': 'Pull colors, type, and components from your repository into this design system.',
   'ds.repoConnectButton': 'Connect GitHub',
 };
+

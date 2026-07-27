@@ -1198,6 +1198,8 @@ function displayTabFor(
     library: 'Library',
     brands: t('entry.navBrands'),
     integrations: t('entry.navIntegrations'),
+    'product-items': t('entry.navProductItems'),
+    'product-tasks': t('entry.navProductTasks'),
   };
   const entryIcon: Record<EntryHomeView, IconName> = {
     home: 'home',
@@ -1209,6 +1211,8 @@ function displayTabFor(
     library: 'image',
     brands: 'blocks',
     integrations: 'link',
+    'product-items': 'blocks',
+    'product-tasks': 'check',
   };
   return {
     id: tab.id,

@@ -26,6 +26,7 @@ import type {
 // component lets future rebases against upstream `EntryView` (props,
 // connector lifecycle, exported helpers) stay close to a no-op here.
 import { EntryShell } from './EntryShell';
+import { ProductContextProvider } from '../providers/product-context';
 import type { IntegrationTab } from './IntegrationsView';
 import type { CreateInput, ImportClaudeDesignOutcome } from './NewProjectPanel';
 import {
@@ -340,57 +341,59 @@ export function EntryView({
   }, [reloadConnectorCatalog]);
 
   return (
-    <EntryShell
-      skills={skills}
-      designTemplates={designTemplates}
-      designSystems={designSystems}
-      projects={projects}
-      templates={templates}
-      onDeleteTemplate={onDeleteTemplate}
-      promptTemplates={promptTemplates}
-      defaultDesignSystemId={defaultDesignSystemId}
-      connectors={connectors}
-      connectorsLoading={connectorsLoading}
-      {...(integrationInitialTab ? { integrationInitialTab } : {})}
-      composioConfigLoading={composioConfigLoading}
-      skillsLoading={skillsLoading}
-      designSystemsLoading={designSystemsLoading}
-      projectsLoading={projectsLoading}
-      config={config}
-      providerModelsCache={providerModelsCache}
-      onProviderModelsCacheChange={onProviderModelsCacheChange}
-      agents={agents}
-      {...(agentsLoading !== undefined ? { agentsLoading } : {})}
-      daemonLive={daemonLive}
-      onModeChange={onModeChange}
-      onAgentChange={onAgentChange}
-      onAgentModelChange={onAgentModelChange}
-      onApiProtocolChange={onApiProtocolChange}
-      onApiModelChange={onApiModelChange}
-      onConfigPersist={onConfigPersist}
-      onSkillsRefresh={onSkillsRefresh}
-      onSkillsChanged={onSkillsChanged}
-      onRefreshAgents={onRefreshAgents}
-      onThemeChange={onThemeChange}
-      onCreateProject={onCreateProject}
-      onCreatePluginShareProject={onCreatePluginShareProject}
-      onImportClaudeDesign={onImportClaudeDesign}
-      {...(onImportFolder ? { onImportFolder } : {})}
-      {...(onImportFolderResponse ? { onImportFolderResponse } : {})}
-      onOpenProject={onOpenProject}
-      onOpenLiveArtifact={onOpenLiveArtifact}
-      onDeleteProject={onDeleteProject}
-      onDuplicateProject={onDuplicateProject}
-      onRenameProject={onRenameProject}
-      onProjectsRefresh={onProjectsRefresh}
-      onChangeDefaultDesignSystem={onChangeDefaultDesignSystem}
-      onCreateDesignSystem={onCreateDesignSystem}
-      onOpenDesignSystem={onOpenDesignSystem}
-      onDesignSystemsRefresh={onDesignSystemsRefresh}
-      onPersistComposioKey={onPersistComposioKey}
-      onOpenSettings={onOpenSettings}
-      onCompleteOnboarding={onCompleteOnboarding}
-    />
+    <ProductContextProvider>
+      <EntryShell
+        skills={skills}
+        designTemplates={designTemplates}
+        designSystems={designSystems}
+        projects={projects}
+        templates={templates}
+        onDeleteTemplate={onDeleteTemplate}
+        promptTemplates={promptTemplates}
+        defaultDesignSystemId={defaultDesignSystemId}
+        connectors={connectors}
+        connectorsLoading={connectorsLoading}
+        {...(integrationInitialTab ? { integrationInitialTab } : {})}
+        composioConfigLoading={composioConfigLoading}
+        skillsLoading={skillsLoading}
+        designSystemsLoading={designSystemsLoading}
+        projectsLoading={projectsLoading}
+        config={config}
+        providerModelsCache={providerModelsCache}
+        onProviderModelsCacheChange={onProviderModelsCacheChange}
+        agents={agents}
+        {...(agentsLoading !== undefined ? { agentsLoading } : {})}
+        daemonLive={daemonLive}
+        onModeChange={onModeChange}
+        onAgentChange={onAgentChange}
+        onAgentModelChange={onAgentModelChange}
+        onApiProtocolChange={onApiProtocolChange}
+        onApiModelChange={onApiModelChange}
+        onConfigPersist={onConfigPersist}
+        onSkillsRefresh={onSkillsRefresh}
+        onSkillsChanged={onSkillsChanged}
+        onRefreshAgents={onRefreshAgents}
+        onThemeChange={onThemeChange}
+        onCreateProject={onCreateProject}
+        onCreatePluginShareProject={onCreatePluginShareProject}
+        onImportClaudeDesign={onImportClaudeDesign}
+        {...(onImportFolder ? { onImportFolder } : {})}
+        {...(onImportFolderResponse ? { onImportFolderResponse } : {})}
+        onOpenProject={onOpenProject}
+        onOpenLiveArtifact={onOpenLiveArtifact}
+        onDeleteProject={onDeleteProject}
+        onDuplicateProject={onDuplicateProject}
+        onRenameProject={onRenameProject}
+        onProjectsRefresh={onProjectsRefresh}
+        onChangeDefaultDesignSystem={onChangeDefaultDesignSystem}
+        onCreateDesignSystem={onCreateDesignSystem}
+        onOpenDesignSystem={onOpenDesignSystem}
+        onDesignSystemsRefresh={onDesignSystemsRefresh}
+        onPersistComposioKey={onPersistComposioKey}
+        onOpenSettings={onOpenSettings}
+        onCompleteOnboarding={onCompleteOnboarding}
+      />
+    </ProductContextProvider>
   );
 }
 

@@ -629,6 +629,17 @@ export const fr: Dict = {
   'entry.navDesignSystems': 'Systèmes de design',
   'entry.navBrands': 'Kit de marque',
   'entry.navIntegrations': 'Intégrations',
+  'entry.navProductItems': 'Éléments produit',
+  'entry.navProductTasks': 'Tâches produit',
+  'productItems.title': 'Éléments produit',
+  'productItems.createRequirement': 'Créer une exigence',
+  'productItems.createBug': 'Créer un bug',
+  'productItems.lifecycle.draft': 'Brouillon',
+  'productItems.lifecycle.active': 'Actif',
+  'productItems.lifecycle.closed': 'Fermé',
+  'productItems.lifecycle.archived': 'Archivé',
+  'productItems.closeHintNoTaskChange': 'Fermer cet élément ne modifie aucun design ni aucune tâche associée.',
+  'productTasks.title': 'Tâches produit',
   'workspaceTabs.project': 'Projet',
   'workspaceTabs.pluginDetails': 'Détails du plugin',
   'workspaceTabs.marketplace': 'Place de marché',
@@ -4096,3 +4107,4 @@ export const fr: Dict = {
   'ds.repoConnectCardBody': 'Extrayez couleurs, typographie et composants de votre dépôt dans ce système de design.',
   'ds.repoConnectButton': 'Connecter GitHub',
 };
+

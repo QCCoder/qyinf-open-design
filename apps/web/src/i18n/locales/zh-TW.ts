@@ -652,6 +652,17 @@ export const zhTW: Dict = {
   "entry.navDesignSystems": "設計體系",
   "entry.navBrands": "品牌套件",
   "entry.navIntegrations": "整合",
+  "entry.navProductItems": "產品項目",
+  "entry.navProductTasks": "產品任務",
+  "productItems.title": "產品項目",
+  "productItems.createRequirement": "建立需求",
+  "productItems.createBug": "建立缺陷",
+  "productItems.lifecycle.draft": "草稿",
+  "productItems.lifecycle.active": "進行中",
+  "productItems.lifecycle.closed": "已關閉",
+  "productItems.lifecycle.archived": "已封存",
+  "productItems.closeHintNoTaskChange": "關閉此項目不會影響已關聯的設計或任務。",
+  "productTasks.title": "產品任務",
   "workspaceTabs.project": "專案",
   "workspaceTabs.pluginDetails": "外掛詳細資料",
   "workspaceTabs.marketplace": "市集",
@@ -4552,3 +4563,4 @@ export const zhTW: Dict = {
   "ds.repoConnectCardBody": "從儲存庫中擷取顏色、字體和元件到此設計體系。",
   "ds.repoConnectButton": "連接 GitHub",
 };
+

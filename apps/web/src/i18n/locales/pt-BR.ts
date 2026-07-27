@@ -629,6 +629,17 @@ export const ptBR: Dict = {
   'entry.navDesignSystems': 'Design systems',
   'entry.navBrands': 'Kit de marca',
   'entry.navIntegrations': 'Integrações',
+  'entry.navProductItems': 'Itens de produto',
+  'entry.navProductTasks': 'Tarefas de produto',
+  'productItems.title': 'Itens de produto',
+  'productItems.createRequirement': 'Criar requisito',
+  'productItems.createBug': 'Criar bug',
+  'productItems.lifecycle.draft': 'Rascunho',
+  'productItems.lifecycle.active': 'Ativo',
+  'productItems.lifecycle.closed': 'Fechado',
+  'productItems.lifecycle.archived': 'Arquivado',
+  'productItems.closeHintNoTaskChange': 'Fechar este item não altera designs ou tarefas vinculadas.',
+  'productTasks.title': 'Tarefas de produto',
   'workspaceTabs.project': 'Projeto',
   'workspaceTabs.pluginDetails': 'Detalhes do plugin',
   'workspaceTabs.marketplace': 'Marketplace',
@@ -4096,3 +4107,4 @@ export const ptBR: Dict = {
   'ds.repoConnectCardBody': 'Pull colors, type, and components from your repository into this design system.',
   'ds.repoConnectButton': 'Connect GitHub',
 };
+

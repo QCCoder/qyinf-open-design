@@ -1005,6 +1005,20 @@ export interface Dict {
   'entry.navDesignSystems': string;
   'entry.navBrands': string;
   'entry.navIntegrations': string;
+  // I-001 product item/task architecture — nav rail entries + placeholder
+  // views. Real views land in Tasks 17–19; the strings must exist up-front
+  // so the rail and placeholder text render before those tasks land.
+  'entry.navProductItems': string;
+  'entry.navProductTasks': string;
+  'productItems.title': string;
+  'productItems.createRequirement': string;
+  'productItems.createBug': string;
+  'productItems.lifecycle.draft': string;
+  'productItems.lifecycle.active': string;
+  'productItems.lifecycle.closed': string;
+  'productItems.lifecycle.archived': string;
+  'productItems.closeHintNoTaskChange': string;
+  'productTasks.title': string;
   'workspaceTabs.project': string;
   'workspaceTabs.pluginDetails': string;
   'workspaceTabs.marketplace': string;

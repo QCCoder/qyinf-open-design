@@ -629,6 +629,17 @@ export const ja: Dict = {
   'entry.navDesignSystems': 'デザインシステム',
   'entry.navBrands': 'ブランドキット',
   'entry.navIntegrations': 'インテグレーション',
+  'entry.navProductItems': 'プロダクトアイテム',
+  'entry.navProductTasks': 'プロダクトタスク',
+  'productItems.title': 'プロダクトアイテム',
+  'productItems.createRequirement': '要件を作成',
+  'productItems.createBug': 'バグを作成',
+  'productItems.lifecycle.draft': 'ドラフト',
+  'productItems.lifecycle.active': 'アクティブ',
+  'productItems.lifecycle.closed': 'クローズド',
+  'productItems.lifecycle.archived': 'アーカイブ',
+  'productItems.closeHintNoTaskChange': 'このアイテムをクローズしても、リンクされたデザインやタスクは変更されません。',
+  'productTasks.title': 'プロダクトタスク',
   'workspaceTabs.project': 'プロジェクト',
   'workspaceTabs.pluginDetails': 'プラグインの詳細',
   'workspaceTabs.marketplace': 'マーケットプレイス',
@@ -4096,3 +4107,4 @@ export const ja: Dict = {
   'ds.repoConnectCardBody': 'Pull colors, type, and components from your repository into this design system.',
   'ds.repoConnectButton': 'Connect GitHub',
 };
+

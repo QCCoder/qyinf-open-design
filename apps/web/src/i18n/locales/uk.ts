@@ -629,6 +629,17 @@ export const uk: Dict = {
   'entry.navDesignSystems': 'Дизайн-системи',
   'entry.navBrands': 'Бренд-кіт',
   'entry.navIntegrations': 'Інтеграції',
+  'entry.navProductItems': 'Елементи продукту',
+  'entry.navProductTasks': 'Завдання продукту',
+  'productItems.title': 'Елементи продукту',
+  'productItems.createRequirement': 'Створити вимогу',
+  'productItems.createBug': 'Створити баг',
+  'productItems.lifecycle.draft': 'Чернетка',
+  'productItems.lifecycle.active': 'Активний',
+  'productItems.lifecycle.closed': 'Закритий',
+  'productItems.lifecycle.archived': 'У архіві',
+  'productItems.closeHintNoTaskChange': 'Закриття цього елемента не змінює пов\'язані дизайни чи завдання.',
+  'productTasks.title': 'Завдання продукту',
   'workspaceTabs.project': 'Проєкт',
   'workspaceTabs.pluginDetails': 'Деталі плагіна',
   'workspaceTabs.marketplace': 'Маркетплейс',
@@ -4096,3 +4107,4 @@ export const uk: Dict = {
   'ds.repoConnectCardBody': 'Pull colors, type, and components from your repository into this design system.',
   'ds.repoConnectButton': 'Connect GitHub',
 };
+

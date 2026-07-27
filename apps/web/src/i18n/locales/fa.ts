@@ -629,6 +629,17 @@ export const fa: Dict = {
   'entry.navDesignSystems': 'سیستم‌های طراحی',
   'entry.navBrands': 'کیت برند',
   'entry.navIntegrations': 'یکپارچه‌سازی‌ها',
+  'entry.navProductItems': 'آیتم‌های محصول',
+  'entry.navProductTasks': 'وظایف محصول',
+  'productItems.title': 'آیتم‌های محصول',
+  'productItems.createRequirement': 'ایجاد نیاز',
+  'productItems.createBug': 'ایجاد باگ',
+  'productItems.lifecycle.draft': 'پیش‌نویس',
+  'productItems.lifecycle.active': 'فعال',
+  'productItems.lifecycle.closed': 'بسته‌شده',
+  'productItems.lifecycle.archived': 'بایگانی‌شده',
+  'productItems.closeHintNoTaskChange': 'بستن این آیتم، طراحی یا وظیفه‌ای مرتبط با آن را تغییر نمی‌دهد.',
+  'productTasks.title': 'وظایف محصول',
   'workspaceTabs.project': 'پروژه',
   'workspaceTabs.pluginDetails': 'جزئیات افزونه',
   'workspaceTabs.marketplace': 'بازارچه',
@@ -4091,3 +4102,4 @@ export const fa: Dict = {
   'ds.repoConnectCardBody': 'Pull colors, type, and components from your repository into this design system.',
   'ds.repoConnectButton': 'Connect GitHub',
 };
+

@@ -19,7 +19,11 @@ export type EntryHomeView =
   | 'design-systems'
   | 'library'
   | 'brands'
-  | 'integrations';
+  | 'integrations'
+  // I-001 product item/task architecture — placeholder views wired in
+  // Task 16; ProductItemsView / ProductTasksView land in Tasks 17/19.
+  | 'product-items'
+  | 'product-tasks';
 
 export type Route =
   | {
@@ -114,6 +118,12 @@ export function parseRoute(pathname: string): Route {
   if (parts[0] === 'integrations') {
     return { kind: 'home', view: 'integrations' };
   }
+  if (parts[0] === 'product-items' && !parts[1]) {
+    return { kind: 'home', view: 'product-items' };
+  }
+  if (parts[0] === 'product-tasks' && !parts[1]) {
+    return { kind: 'home', view: 'product-tasks' };
+  }
   // Phase 2B / spec §11.6 — marketplace deep UI routes. Two paths:
   //   /marketplace            → catalog grid (MarketplaceView)
   //   /marketplace/<pluginId> → detail page (PluginDetailView)
@@ -140,6 +150,8 @@ export function buildPath(route: Route): string {
       return route.brandId ? `/brands/${encodeURIComponent(route.brandId)}` : '/brands';
     }
     if (route.view === 'integrations') return '/integrations';
+    if (route.view === 'product-items') return '/product-items';
+    if (route.view === 'product-tasks') return '/product-tasks';
     return '/';
   }
   if (route.kind === 'marketplace') return '/marketplace';

@@ -23,7 +23,13 @@ export type EntryView =
   | 'design-systems'
   | 'library'
   | 'brands'
-  | 'integrations';
+  | 'integrations'
+  // I-001 product item/task architecture. Views are reachable through
+  // the rail and routed via `/product-items` and `/product-tasks`. The
+  // concrete list/detail surfaces land in Tasks 17–19; the rail entry
+  // is wired here so navigation is testable end-to-end from Task 16.
+  | 'product-items'
+  | 'product-tasks';
 
 interface Props {
   view: EntryView;
@@ -189,6 +195,24 @@ export function EntryNavRail({
           testId="entry-nav-tasks"
         >
           <Icon name="kanban" size={18} />
+        </NavButton>
+        <NavButton
+          active={view === 'product-items'}
+          ariaLabel={t('entry.navProductItems')}
+          tooltip={t('entry.navProductItems')}
+          onClick={() => selectView('product-items')}
+          testId="entry-nav-product-items"
+        >
+          <Icon name="blocks" size={18} />
+        </NavButton>
+        <NavButton
+          active={view === 'product-tasks'}
+          ariaLabel={t('entry.navProductTasks')}
+          tooltip={t('entry.navProductTasks')}
+          onClick={() => selectView('product-tasks')}
+          testId="entry-nav-product-tasks"
+        >
+          <Icon name="check" size={18} />
         </NavButton>
         <NavButton
           active={view === 'plugins'}

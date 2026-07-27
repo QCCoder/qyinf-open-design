@@ -629,6 +629,17 @@ export const tr: Dict = {
   'entry.navDesignSystems': 'Tasarım sistemleri',
   'entry.navBrands': 'Marka Kiti',
   'entry.navIntegrations': 'Entegrasyonlar',
+  'entry.navProductItems': 'Ürün öğeleri',
+  'entry.navProductTasks': 'Ürün görevleri',
+  'productItems.title': 'Ürün öğeleri',
+  'productItems.createRequirement': 'Gereksinim oluştur',
+  'productItems.createBug': 'Hata oluştur',
+  'productItems.lifecycle.draft': 'Taslak',
+  'productItems.lifecycle.active': 'Etkin',
+  'productItems.lifecycle.closed': 'Kapalı',
+  'productItems.lifecycle.archived': 'Arşivlendi',
+  'productItems.closeHintNoTaskChange': 'Bu öğeyi kapatmak, bağlı tasarım veya görevleri değiştirmez.',
+  'productTasks.title': 'Ürün görevleri',
   'workspaceTabs.project': 'Proje',
   'workspaceTabs.pluginDetails': 'Plugin ayrıntıları',
   'workspaceTabs.marketplace': 'Pazar Yeri',
@@ -4096,3 +4107,4 @@ export const tr: Dict = {
   'ds.repoConnectCardBody': 'Pull colors, type, and components from your repository into this design system.',
   'ds.repoConnectButton': 'Connect GitHub',
 };
+

@@ -649,6 +649,17 @@ export const zhCN: Dict = {
   "entry.navDesignSystems": "设计体系",
   "entry.navBrands": "设计系统",
   "entry.navIntegrations": "集成",
+  "entry.navProductItems": "产品项",
+  "entry.navProductTasks": "产品任务",
+  "productItems.title": "产品项",
+  "productItems.createRequirement": "新建需求",
+  "productItems.createBug": "新建缺陷",
+  "productItems.lifecycle.draft": "草稿",
+  "productItems.lifecycle.active": "进行中",
+  "productItems.lifecycle.closed": "已关闭",
+  "productItems.lifecycle.archived": "已归档",
+  "productItems.closeHintNoTaskChange": "关闭此项不会影响已关联的设计或任务。",
+  "productTasks.title": "产品任务",
   "workspaceTabs.project": "项目",
   "workspaceTabs.pluginDetails": "插件详情",
   "workspaceTabs.marketplace": "插件市场",
@@ -4544,3 +4555,4 @@ export const zhCN: Dict = {
   "ds.repoConnectCardBody": "从仓库中提取颜色、字体和组件到此设计体系。",
   "ds.repoConnectButton": "连接 GitHub",
 };
+

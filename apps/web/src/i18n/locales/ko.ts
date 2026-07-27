@@ -629,6 +629,17 @@ export const ko: Dict = {
   'entry.navDesignSystems': '디자인 시스템',
   'entry.navBrands': '브랜드 키트',
   'entry.navIntegrations': '통합',
+  'entry.navProductItems': '프로덕트 아이템',
+  'entry.navProductTasks': '프로덕트 작업',
+  'productItems.title': '프로덕트 아이템',
+  'productItems.createRequirement': '요구사항 만들기',
+  'productItems.createBug': '버그 만들기',
+  'productItems.lifecycle.draft': '초안',
+  'productItems.lifecycle.active': '활성',
+  'productItems.lifecycle.closed': '종료됨',
+  'productItems.lifecycle.archived': '보관됨',
+  'productItems.closeHintNoTaskChange': '이 아이템을 종료해도 연결된 디자인이나 작업은 변경되지 않습니다.',
+  'productTasks.title': '프로덕트 작업',
   'workspaceTabs.project': '프로젝트',
   'workspaceTabs.pluginDetails': '플러그인 세부 정보',
   'workspaceTabs.marketplace': '마켓플레이스',
@@ -4096,3 +4107,4 @@ export const ko: Dict = {
   'ds.repoConnectCardBody': 'Pull colors, type, and components from your repository into this design system.',
   'ds.repoConnectButton': 'Connect GitHub',
 };
+

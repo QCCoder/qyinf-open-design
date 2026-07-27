@@ -1142,6 +1142,28 @@ export function EntryShell({
                 connectorsLoading={connectorsLoading}
               />
             </div>
+            {/* I-001 product item/task architecture — Task 16 mounts the
+                placeholder panes so the nav rail is testable end-to-end.
+                Tasks 17–19 replace these with ProductItemsView /
+                ProductItemDetailView / ProductTasksView. The panes stay
+                mounted and toggle visibility like the other entry views,
+                so the eventual swap is a 1:1 replacement. */}
+            <div data-testid="entry-view-product-items" data-active={view === 'product-items' ? 'true' : 'false'} {...inactiveViewProps(view === 'product-items')}>
+              <div className="entry-section">
+                <header className="entry-section__head">
+                  <h1 className="entry-section__title">{t('productItems.title')}</h1>
+                </header>
+                <p>{t('productItems.title')}</p>
+              </div>
+            </div>
+            <div data-testid="entry-view-product-tasks" data-active={view === 'product-tasks' ? 'true' : 'false'} {...inactiveViewProps(view === 'product-tasks')}>
+              <div className="entry-section">
+                <header className="entry-section__head">
+                  <h1 className="entry-section__title">{t('productTasks.title')}</h1>
+                </header>
+                <p>{t('productTasks.title')}</p>
+              </div>
+            </div>
             <div data-testid="entry-view-plugins" data-active={view === 'plugins' ? 'true' : 'false'} {...inactiveViewProps(view === 'plugins')}>
               <PluginsView
                 onCreatePlugin={startPluginAuthoring}

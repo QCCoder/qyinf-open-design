@@ -629,6 +629,17 @@ export const ar: Dict = {
   'entry.navDesignSystems': 'أنظمة التصميم',
   'entry.navBrands': 'حزمة العلامة التجارية',
   'entry.navIntegrations': 'عمليات الدمج',
+  'entry.navProductItems': 'عناصر المنتج',
+  'entry.navProductTasks': 'مهام المنتج',
+  'productItems.title': 'عناصر المنتج',
+  'productItems.createRequirement': 'إنشاء متطلب',
+  'productItems.createBug': 'إنشاء خلل',
+  'productItems.lifecycle.draft': 'مسودة',
+  'productItems.lifecycle.active': 'نشط',
+  'productItems.lifecycle.closed': 'مغلق',
+  'productItems.lifecycle.archived': 'مؤرشف',
+  'productItems.closeHintNoTaskChange': 'لن يتغير أي تصميم أو مهمة مرتبطة بهذا العنصر.',
+  'productTasks.title': 'مهام المنتج',
   'workspaceTabs.project': 'المشروع',
   'workspaceTabs.pluginDetails': 'تفاصيل الإضافة',
   'workspaceTabs.marketplace': 'المتجر',
@@ -4096,3 +4107,4 @@ export const ar: Dict = {
   'ds.repoConnectCardBody': 'Pull colors, type, and components from your repository into this design system.',
   'ds.repoConnectButton': 'Connect GitHub',
 };
+

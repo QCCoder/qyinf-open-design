@@ -629,6 +629,17 @@ export const th: Dict = {
   'entry.navDesignSystems': 'ดีไซน์ซิสเต็ม',
   'entry.navBrands': 'ชุดแบรนด์',
   'entry.navIntegrations': 'การเชื่อมต่อ',
+  'entry.navProductItems': 'รายการผลิตภัณฑ์',
+  'entry.navProductTasks': 'งานผลิตภัณฑ์',
+  'productItems.title': 'รายการผลิตภัณฑ์',
+  'productItems.createRequirement': 'สร้างความต้องการ',
+  'productItems.createBug': 'สร้างบั๊ก',
+  'productItems.lifecycle.draft': 'ฉบับร่าง',
+  'productItems.lifecycle.active': 'ใช้งาน',
+  'productItems.lifecycle.closed': 'ปิดแล้ว',
+  'productItems.lifecycle.archived': 'เก็บถาวร',
+  'productItems.closeHintNoTaskChange': 'การปิดรายการนี้จะไม่เปลี่ยนแปลงดีไซน์หรืองานที่เชื่อมโยงไว้',
+  'productTasks.title': 'งานผลิตภัณฑ์',
   'workspaceTabs.project': 'โปรเจกต์',
   'workspaceTabs.pluginDetails': 'รายละเอียดปลั๊กอิน',
   'workspaceTabs.marketplace': 'Marketplace',
@@ -4096,3 +4107,4 @@ export const th: Dict = {
   'ds.repoConnectCardBody': 'Pull colors, type, and components from your repository into this design system.',
   'ds.repoConnectButton': 'Connect GitHub',
 };
+

@@ -629,6 +629,17 @@ export const id: Dict = {
   'entry.navDesignSystems': 'Sistem desain',
   'entry.navBrands': 'Kit Merek',
   'entry.navIntegrations': 'Integrasi',
+  'entry.navProductItems': 'Item produk',
+  'entry.navProductTasks': 'Tugas produk',
+  'productItems.title': 'Item produk',
+  'productItems.createRequirement': 'Buat kebutuhan',
+  'productItems.createBug': 'Buat bug',
+  'productItems.lifecycle.draft': 'Draf',
+  'productItems.lifecycle.active': 'Aktif',
+  'productItems.lifecycle.closed': 'Ditutup',
+  'productItems.lifecycle.archived': 'Diarsipkan',
+  'productItems.closeHintNoTaskChange': 'Menutup item ini tidak mengubah desain atau tugas yang tertaut.',
+  'productTasks.title': 'Tugas produk',
   'workspaceTabs.project': 'Proyek',
   'workspaceTabs.pluginDetails': 'Detail plugin',
   'workspaceTabs.marketplace': 'Marketplace',
@@ -4096,3 +4107,4 @@ export const id: Dict = {
   'ds.repoConnectCardBody': 'Pull colors, type, and components from your repository into this design system.',
   'ds.repoConnectButton': 'Connect GitHub',
 };
+
