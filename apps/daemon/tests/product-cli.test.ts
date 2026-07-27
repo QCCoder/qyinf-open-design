@@ -120,6 +120,22 @@ async function startProductStubServer(): Promise<StubServer> {
         }));
         return;
       }
+      if (
+        captured.method === 'GET'
+        && captured.url === '/api/product-items/pi_demo'
+      ) {
+        res.statusCode = 200;
+        res.end(JSON.stringify({
+          productItem: {
+            id: 'pi_demo',
+            readableNumber: 'R-1',
+            kind: 'requirement',
+            lifecycleState: 'active',
+            goal: 'ship it',
+          },
+        }));
+        return;
+      }
       if (captured.method === 'GET' && captured.url === '/api/product-items') {
         res.statusCode = 200;
         res.end(JSON.stringify({
@@ -164,6 +180,40 @@ async function startProductStubServer(): Promise<StubServer> {
         }));
         return;
       }
+      // SPLIT route: POST /api/product-items/:id/tasks creates a fresh
+      // ProductTask and links it. The response shape below deliberately
+      // omits `readableNumber` and `id` on one variant (splitTaskMinimal)
+      // to exercise the non-`--json` fallback path that previously held a
+      // `taskId` ReferenceError.
+      if (
+        captured.method === 'POST'
+        && captured.url === '/api/product-items/pi_demo/tasks'
+      ) {
+        res.statusCode = 201;
+        res.end(JSON.stringify({
+          task: {
+            id: 'pt_split',
+            readableNumber: 'T-9',
+            title: 'Wire the thing',
+          },
+          productItem: { id: 'pi_demo', readableNumber: 'R-1' },
+          link: { taskId: 'pt_split', productItemId: 'pi_demo', kind: 'requirement' },
+        }));
+        return;
+      }
+      if (
+        captured.method === 'POST'
+        && captured.url === '/api/product-items/pi_minimal/tasks'
+      ) {
+        // No task.readableNumber, no task.id — drives the `?? '-'` fallback
+        // in the non-`--json` branch of `link-task`.
+        res.statusCode = 201;
+        res.end(JSON.stringify({
+          productItem: { id: 'pi_minimal' },
+          link: { productItemId: 'pi_minimal', kind: 'requirement' },
+        }));
+        return;
+      }
 
       // ---------- product-tasks ----------
       if (captured.method === 'POST' && captured.url === '/api/product-tasks') {
@@ -176,6 +226,37 @@ async function startProductStubServer(): Promise<StubServer> {
             status: 'pending',
             priority: 'medium',
           },
+        }));
+        return;
+      }
+      if (
+        captured.method === 'GET'
+        && captured.url === '/api/product-tasks/pt_demo'
+      ) {
+        res.statusCode = 200;
+        res.end(JSON.stringify({
+          productTask: {
+            id: 'pt_demo',
+            readableNumber: 'T-1',
+            title: 'Wire it up',
+            status: 'pending',
+            priority: 'medium',
+          },
+        }));
+        return;
+      }
+      if (captured.method === 'GET' && captured.url === '/api/product-tasks') {
+        res.statusCode = 200;
+        res.end(JSON.stringify({
+          productTasks: [
+            {
+              id: 'pt_demo',
+              readableNumber: 'T-1',
+              title: 'Wire it up',
+              status: 'pending',
+              priority: 'medium',
+            },
+          ],
         }));
         return;
       }
@@ -407,6 +488,7 @@ describe('od product CLI', () => {
       method: 'POST',
       url: '/api/product-items/pi_demo/close',
     });
+    expect(stub.requests[0]!.headers['x-od-membership-id']).toBe('mem_owner');
     expect(JSON.parse(stub.requests[0]!.body)).toEqual({
       version: 3,
       resolution: 'Shipped in v1.2.3.\n',
@@ -438,5 +520,246 @@ describe('od product CLI', () => {
     });
     expect(stub.requests[0]!.headers['x-od-workspace-id']).toBe('ws_demo');
     expect(stub.requests[0]!.headers['x-od-membership-id']).toBeUndefined();
+  });
+
+  // Regression: previously the non-`--json` branch of `link-task` referenced
+  // an undeclared `taskId` and would have thrown `ReferenceError` if the
+  // response lacked `task.readableNumber`/`task.id`. This case drives the
+  // SPLIT route with `--json` to assert the raw response passthrough.
+  it('splits a task off a product item via link-task (--json)', async () => {
+    stub = await startProductStubServer();
+
+    const result = await runCli([
+      'product-item',
+      'link-task',
+      'pi_demo',
+      '--title',
+      'Wire the thing',
+      '--priority',
+      'high',
+      '--json',
+      '--daemon-url',
+      stub.baseUrl,
+      '--as-membership',
+      'mem_owner',
+    ]);
+
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      task: { id: 'pt_split', readableNumber: 'T-9' },
+      productItem: { id: 'pi_demo' },
+    });
+    expect(stub.requests).toHaveLength(1);
+    expect(stub.requests[0]).toMatchObject({
+      method: 'POST',
+      url: '/api/product-items/pi_demo/tasks',
+    });
+    expect(stub.requests[0]!.headers['x-od-membership-id']).toBe('mem_owner');
+    expect(JSON.parse(stub.requests[0]!.body)).toEqual({
+      title: 'Wire the thing',
+      priority: 'high',
+    });
+  });
+
+  // Regression for the Critical bug: non-`--json` branch must not throw even
+  // when the response omits `task.readableNumber`/`task.id`. Before the fix
+  // this would ReferenceError on `taskId`.
+  it('link-task non-json branch prints success without throwing (regression)', async () => {
+    stub = await startProductStubServer();
+
+    const result = await runCli([
+      'product-item',
+      'link-task',
+      'pi_minimal',
+      '--title',
+      'Wire the thing',
+      '--daemon-url',
+      stub.baseUrl,
+      '--as-membership',
+      'mem_owner',
+    ]);
+
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe('');
+    // The fallback reads `data.task?.readableNumber ?? data.task?.id ?? '-'`,
+    // and the stub's `pi_minimal/tasks` response supplies neither, so the
+    // success line ends with the literal `-`.
+    expect(result.stdout).toContain('[product-item] pi_minimal split task -');
+    expect(stub.requests).toHaveLength(1);
+    expect(stub.requests[0]).toMatchObject({
+      method: 'POST',
+      url: '/api/product-items/pi_minimal/tasks',
+    });
+    expect(stub.requests[0]!.headers['x-od-membership-id']).toBe('mem_owner');
+    expect(JSON.parse(stub.requests[0]!.body)).toEqual({
+      title: 'Wire the thing',
+    });
+  });
+
+  it('gets a single product item (--json)', async () => {
+    stub = await startProductStubServer();
+
+    const result = await runCli([
+      'product-item',
+      'get',
+      'pi_demo',
+      '--json',
+      '--daemon-url',
+      stub.baseUrl,
+      '--as-membership',
+      'mem_owner',
+    ]);
+
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(JSON.parse(result.stdout)).toEqual({
+      productItem: {
+        id: 'pi_demo',
+        readableNumber: 'R-1',
+        kind: 'requirement',
+        lifecycleState: 'active',
+        goal: 'ship it',
+      },
+    });
+    expect(stub.requests).toHaveLength(1);
+    expect(stub.requests[0]).toMatchObject({
+      method: 'GET',
+      url: '/api/product-items/pi_demo',
+    });
+    expect(stub.requests[0]!.headers['x-od-membership-id']).toBe('mem_owner');
+  });
+
+  it('lists product items (--json)', async () => {
+    stub = await startProductStubServer();
+
+    const result = await runCli([
+      'product-item',
+      'list',
+      '--json',
+      '--daemon-url',
+      stub.baseUrl,
+      '--as-membership',
+      'mem_owner',
+    ]);
+
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(JSON.parse(result.stdout)).toEqual({
+      productItems: [
+        {
+          id: 'pi_demo',
+          readableNumber: 'R-1',
+          kind: 'requirement',
+          lifecycleState: 'draft',
+        },
+      ],
+    });
+    expect(stub.requests).toHaveLength(1);
+    expect(stub.requests[0]).toMatchObject({
+      method: 'GET',
+      url: '/api/product-items',
+    });
+    expect(stub.requests[0]!.headers['x-od-membership-id']).toBe('mem_owner');
+  });
+
+  it('gets a single product task (--json)', async () => {
+    stub = await startProductStubServer();
+
+    const result = await runCli([
+      'product-task',
+      'get',
+      'pt_demo',
+      '--json',
+      '--daemon-url',
+      stub.baseUrl,
+      '--as-membership',
+      'mem_owner',
+    ]);
+
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(JSON.parse(result.stdout)).toEqual({
+      productTask: {
+        id: 'pt_demo',
+        readableNumber: 'T-1',
+        title: 'Wire it up',
+        status: 'pending',
+        priority: 'medium',
+      },
+    });
+    expect(stub.requests).toHaveLength(1);
+    expect(stub.requests[0]).toMatchObject({
+      method: 'GET',
+      url: '/api/product-tasks/pt_demo',
+    });
+    expect(stub.requests[0]!.headers['x-od-membership-id']).toBe('mem_owner');
+  });
+
+  it('lists product tasks (--json)', async () => {
+    stub = await startProductStubServer();
+
+    const result = await runCli([
+      'product-task',
+      'list',
+      '--json',
+      '--daemon-url',
+      stub.baseUrl,
+      '--as-membership',
+      'mem_owner',
+    ]);
+
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(JSON.parse(result.stdout)).toEqual({
+      productTasks: [
+        {
+          id: 'pt_demo',
+          readableNumber: 'T-1',
+          title: 'Wire it up',
+          status: 'pending',
+          priority: 'medium',
+        },
+      ],
+    });
+    expect(stub.requests).toHaveLength(1);
+    expect(stub.requests[0]).toMatchObject({
+      method: 'GET',
+      url: '/api/product-tasks',
+    });
+    expect(stub.requests[0]!.headers['x-od-membership-id']).toBe('mem_owner');
+  });
+
+  it('creates a workspace with name+slug only (--json)', async () => {
+    stub = await startProductStubServer();
+
+    const result = await runCli([
+      'workspace',
+      'create',
+      '--name',
+      'A',
+      '--slug',
+      'a',
+      '--json',
+      '--daemon-url',
+      stub.baseUrl,
+      '--as-membership',
+      'mem_owner',
+    ]);
+
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(JSON.parse(result.stdout)).toEqual({
+      workspace: { id: 'ws_demo', name: 'Demo', slug: 'demo' },
+    });
+    expect(stub.requests).toHaveLength(1);
+    expect(stub.requests[0]).toMatchObject({
+      method: 'POST',
+      url: '/api/workspaces',
+    });
+    expect(stub.requests[0]!.headers['x-od-membership-id']).toBe('mem_owner');
+    const body = JSON.parse(stub.requests[0]!.body);
+    expect(body).toEqual({ name: 'A', slug: 'a' });
+    expect(body.id).toBeUndefined();
   });
 });

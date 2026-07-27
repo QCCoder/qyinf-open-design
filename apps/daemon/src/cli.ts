@@ -307,13 +307,11 @@ const PLUGIN_LIST_BOOLEAN_FLAGS = new Set([
 
 // Product (workspace / product-item / product-task) CLI flag sets.
 //
-// Hoisted to the top — next to the other dispatch-touched Sets — because
-// `runWorkspace`, `runProductItem`, and `runProductTask` are reachable
-// through the top-of-file `SUBCOMMAND_MAP` dispatch during module
-// evaluation. A `const` declared further down would still be in TDZ when
-// the handler reads it. Shared across the three product subcommands so
-// parseFlags accepts `--daemon-url`, `--as-membership`, `--workspace`,
-// and `--json` uniformly regardless of which surface the caller drives.
+// Declared at the top so they are visible to the product handlers regardless
+// of where the handlers themselves are defined. Shared across the three
+// product subcommands so parseFlags accepts `--daemon-url`,
+// `--as-membership`, `--workspace`, and `--json` uniformly regardless of
+// which surface the caller drives.
 const PRODUCT_STRING_FLAGS = new Set([
   'daemon-url', 'as-membership', 'workspace',
   'name', 'slug', 'user', 'role',
@@ -10402,7 +10400,7 @@ async function runProductItem(args) {
       );
       if (flags.json) return process.stdout.write(JSON.stringify(data, null, 2) + '\n');
       console.log(
-        `[product-item] ${id} split task ${data.task?.readableNumber ?? data.task?.id ?? taskId}`,
+        `[product-item] ${id} split task ${data.task?.readableNumber ?? data.task?.id ?? '-'}`,
       );
       return;
     }
