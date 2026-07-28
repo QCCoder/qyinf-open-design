@@ -90,13 +90,19 @@ export function ProductContextProvider({
  */
 export function useProductHeaders(): Record<string, string> {
   const ctx = useContext(ProductContext);
-  const headers: Record<string, string> = {};
-  if (ctx.membershipId) {
-    headers['X-OD-Membership-Id'] = ctx.membershipId;
-  } else if (ctx.workspaceId) {
-    headers['X-OD-Workspace-Id'] = ctx.workspaceId;
-  }
-  return headers;
+  // Memoize so the returned object is referentially stable across renders
+  // (it only changes when the membership/workspace actually change).
+  // Without this, every consumer's `useCallback`/`useEffect` that depends on
+  // the headers re-fires each render and can spiral into an update loop.
+  return useMemo<Record<string, string>>(() => {
+    const headers: Record<string, string> = {};
+    if (ctx.membershipId) {
+      headers['X-OD-Membership-Id'] = ctx.membershipId;
+    } else if (ctx.workspaceId) {
+      headers['X-OD-Workspace-Id'] = ctx.workspaceId;
+    }
+    return headers;
+  }, [ctx.membershipId, ctx.workspaceId]);
 }
 
 /**
